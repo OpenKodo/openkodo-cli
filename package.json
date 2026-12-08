@@ -4,7 +4,7 @@
   "description": "OpenKodo usage, models and account checks from your terminal",
   "type": "module",
   "bin": {
-    "ok": "./bin/ok.mjs"
+    "ok": "bin/ok.mjs"
   },
   "files": [
     "bin",
