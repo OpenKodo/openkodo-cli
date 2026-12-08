@@ -1,0 +1,73 @@
+import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+
+export const DEFAULT_BASE_URL = 'https://api.openkodo.dev'
+
+export function configDir(env = process.env) {
+  if (process.platform === 'darwin') {
+    return join(homedir(), 'Library', 'Application Support', 'openkodo')
+  }
+  if (process.platform === 'win32') {
+    return join(env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'openkodo')
+  }
+  return join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'openkodo')
+}
+
+export function configPath(env = process.env) {
+  return join(configDir(env), 'config.json')
+}
+
+// A missing file is the normal first-run state, not an error.
+export async function loadConfig() {
+  try {
+    const raw = await readFile(configPath(), 'utf8')
+    const parsed = JSON.parse(raw)
+    return {
+      baseURL: typeof parsed.base_url === 'string' ? parsed.base_url : '',
+      apiKey: typeof parsed.api_key === 'string' ? parsed.api_key : ''
+    }
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return { baseURL: '', apiKey: '' }
+    if (err instanceof SyntaxError) {
+      throw new Error(`config at ${configPath()} is not valid JSON`)
+    }
+    throw err
+  }
+}
+
+export async function saveConfig({ baseURL, apiKey }) {
+  const dir = configDir()
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  const path = configPath()
+  const tmp = `${path}.tmp`
+  await writeFile(tmp, `${JSON.stringify({ base_url: baseURL, api_key: apiKey }, null, 2)}\n`, {
+    mode: 0o600
+  })
+  await chmod(tmp, 0o600)
+  await rename(tmp, path)
+  void dirname(path)
+}
+
+export async function clearConfig() {
+  const { rm } = await import('node:fs/promises')
+  await rm(configPath(), { force: true })
+}
+
+// Order: flag > environment > saved file > default.
+export async function resolveSettings(baseURLFlag = '') {
+  const saved = await loadConfig()
+  let baseURL = saved.baseURL.trim()
+  let apiKey = saved.apiKey.trim()
+  let keyFrom = apiKey ? 'config' : ''
+
+  if (process.env.OPENKODO_BASE_URL?.trim()) baseURL = process.env.OPENKODO_BASE_URL.trim()
+  if (process.env.OPENKODO_API_KEY?.trim()) {
+    apiKey = process.env.OPENKODO_API_KEY.trim()
+    keyFrom = 'env'
+  }
+  if (baseURLFlag.trim()) baseURL = baseURLFlag.trim()
+  if (!baseURL) baseURL = DEFAULT_BASE_URL
+
+  return { baseURL, apiKey, keyFrom }
+}

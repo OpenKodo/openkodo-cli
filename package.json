@@ -1,0 +1,37 @@
+{
+  "name": "openkodo-cli",
+  "version": "0.0.1",
+  "description": "OpenKodo usage, models and account checks from your terminal",
+  "type": "module",
+  "bin": {
+    "ok": "./bin/ok.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test",
+    "lint": "node --check src/main.mjs"
+  },
+  "keywords": [
+    "openkodo",
+    "cli",
+    "usage",
+    "credits",
+    "llm",
+    "api"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OpenKodo/openkodo-cli.git"
+  },
+  "homepage": "https://openkodo.dev"
+}
