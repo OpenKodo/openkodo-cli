@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
-import { createInterface } from 'node:readline/promises'
-import { colors, dim, green, red, bold } from './format.mjs'
+import { dim, green, red, bold } from './format.mjs'
 import { TARGETS, detectTarget, findTarget } from './targets.mjs'
+import { fetchCatalogue, pickModel } from './catalogue.mjs'
 
 // `ok <harness>` is the whole point of this command: pick the tool, install it
 // the way its vendor documents, then write only the keys that redirect it at
@@ -12,26 +12,83 @@ export function renderTargetList() {
   return rows.join('\n')
 }
 
+// Arrow-key picker. The list is redrawn in place, so the terminal shows one
+// menu instead of scrolling a prompt for every keystroke.
+export function renderPicker(list, selected) {
+  return list
+    .map((t, i) => {
+      const cursor = i === selected ? `${green('❯')} ` : '  '
+      const tag = t.recommended ? `  ${dim('recommended')}` : ''
+      return `${cursor}${t.label.padEnd(28)}${tag}\x1b[K`
+    })
+    .join('\n')
+}
+
 async function chooseTarget(write) {
   write(`${bold('Which tool should use OpenKodo?')}\n\n`)
-  TARGETS.forEach((t, i) => {
-    write(`  ${String(i + 1).padStart(2)}) ${t.label.padEnd(26)} ${dim(t.id)}\n`)
-  })
-  write('\n')
-  if (!process.stdin.isTTY) {
-    write('not a terminal; pass a target id instead, e.g. `ok claude`\n')
+
+  if (!process.stdin.isTTY || typeof process.stdin.setRawMode !== 'function') {
+    TARGETS.forEach((t, i) => {
+      write(`  ${String(i + 1).padStart(2)}) ${t.label.padEnd(26)} ${dim(t.id)}\n`)
+    })
+    write('\nnot a terminal; pass a target id instead, e.g. `ok claude`\n')
     return null
   }
-  const rl = createInterface({ input: process.stdin, output: process.stdout })
-  try {
-    const answer = (await rl.question('number or id (enter to cancel): ')).trim()
-    if (!answer) return null
-    const index = Number(answer)
-    if (Number.isInteger(index) && index >= 1 && index <= TARGETS.length) return TARGETS[index - 1]
-    return findTarget(answer) ?? null
-  } finally {
-    rl.close()
+
+  const start = Math.max(0, TARGETS.findIndex((t) => t.recommended))
+  let selected = start
+  write(`${renderPicker(TARGETS, selected)}\n`)
+  write(`${dim('↑/↓ move · enter select · esc cancel')}\n`)
+
+  const stdin = process.stdin
+  stdin.setRawMode(true)
+  stdin.resume()
+  stdin.setEncoding('utf8')
+
+  const redraw = () => {
+    // Move back over the list plus the hint line, then repaint both.
+    write(`\x1b[${TARGETS.length + 1}A\r`)
+    write(`${renderPicker(TARGETS, selected)}\n`)
+    write(`${dim('↑/↓ move · enter select · esc cancel')}\n`)
   }
+
+  const choice = await new Promise((resolve) => {
+    const finish = (value) => {
+      stdin.removeListener('data', onData)
+      stdin.setRawMode(false)
+      stdin.pause()
+      resolve(value)
+    }
+    const onData = (chunk) => {
+      // A read can contain several keys; walk them one at a time.
+      for (let i = 0; i < chunk.length; i += 1) {
+        const key = chunk[i]
+        // Arrow keys arrive as ESC [ A/B, so they must be matched before a
+        // lone ESC is read as "cancel".
+        if (chunk.startsWith('\u001b[A', i) || (key === 'k' && chunk.length === 1)) {
+          selected = (selected - 1 + TARGETS.length) % TARGETS.length
+          redraw()
+          i += 2
+          continue
+        }
+        if (chunk.startsWith('\u001b[B', i) || (key === 'j' && chunk.length === 1)) {
+          selected = (selected + 1) % TARGETS.length
+          redraw()
+          i += 2
+          continue
+        }
+        if (key === '\u0003' || key === '\u001b') return finish(null) // ctrl-c / esc
+        if (key === '\r' || key === '\n') return finish(TARGETS[selected])
+        if (key >= '1' && key <= '9') {
+          const index = Number(key) - 1
+          if (index < TARGETS.length) return finish(TARGETS[index])
+        }
+      }
+    }
+    stdin.on('data', onData)
+  })
+
+  return choice
 }
 
 function runInstall(target, write, warn, { dryRun }) {
@@ -91,10 +148,25 @@ export async function connectCommand(args, { write, warn, settings, parseArgs, d
     return 1
   }
 
+  // The model list comes from the account's own catalogue, narrowed by plan,
+  // key allowlist and the console switches. Nothing here is hardcoded.
+  let models
+  try {
+    models = await fetchCatalogue({ baseURL: settings.baseURL, apiKey: settings.apiKey })
+  } catch (err) {
+    warn(`ok: could not read the model list from ${settings.baseURL}/v1/models: ${err.message}\n`)
+    return 3
+  }
+  if (models.length === 0) {
+    warn('ok: the model list came back empty; nothing was written\n')
+    return 1
+  }
+
   const detected = await detectTarget(target)
   write(`${bold(target.label)}  ${dim(target.id)}\n`)
   write(`  config    ${target.configPath()}\n`)
   write(`  installed ${detected.installed ? green('yes') : red('no')}\n`)
+  write(`  models    ${models.length} available to this key\n`)
 
   if (!detected.installed) {
     const ok = runInstall(target, write, warn, { dryRun: isDry })
@@ -104,7 +176,7 @@ export async function connectCommand(args, { write, warn, settings, parseArgs, d
     }
   }
 
-  const model = flags.model ?? target.defaultModel ?? ''
+  const model = pickModel({ models, requested: flags.model })
   if (isDry) {
     write(`  would write ${target.configPath()}\n`)
     if (model) write(`  would use   ${model}\n`)
@@ -117,6 +189,7 @@ export async function connectCommand(args, { write, warn, settings, parseArgs, d
       baseURL: settings.baseURL,
       apiKey: settings.apiKey,
       model,
+      models,
       dryRun: isDry
     })
   } catch (err) {

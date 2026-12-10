@@ -33,6 +33,40 @@ export function hasCommand(command) {
   return probe.status === 0
 }
 
+// Codex validates every field of a catalogue entry, so entries are cloned from
+// the catalogue the binary itself ships (`codex debug models`) instead of
+// being invented. That keeps the built-in instructions and tool schema.
+export function codexCatalogEntries(models, template) {
+  if (!template || models.length === 0) return null
+  return models.map((m) => ({
+    ...template,
+    slug: m.code,
+    display_name: m.name,
+    description: `OpenKodo · ${m.name}`,
+    context_window: m.contextWindow || template.context_window,
+    max_output_tokens: m.maxOutput || template.max_output_tokens,
+    visibility: 'list',
+    supported_in_api: true
+  }))
+}
+
+function readCodexTemplate() {
+  // The rendered catalogue includes the full instruction block for every
+  // model and is several megabytes; the default 1MB pipe buffer truncates it.
+  const probe = spawnSync('codex', ['debug', 'models'], {
+    encoding: 'utf8',
+    timeout: 20_000,
+    maxBuffer: 64 * 1024 * 1024
+  })
+  if (probe.status !== 0 || !probe.stdout) return null
+  try {
+    const list = JSON.parse(probe.stdout)?.models ?? []
+    return list.find((m) => String(m.slug ?? '').startsWith('gpt')) ?? list[0] ?? null
+  } catch {
+    return null
+  }
+}
+
 function claudeSettings() {
   return join(home(), '.claude', 'settings.json')
 }
@@ -65,19 +99,39 @@ export const TARGETS = [
     hint: 'Anthropic protocol, via settings.json env',
     command: 'claude',
     kind: 'chat',
-    defaultModel: 'claude-sonnet-5-5',
+    // The picker marks one target as the safe default: most people arriving
+    // here want Claude Code, and it needs no extra extension.
+    recommended: true,
     configPath: claudeSettings,
     install: { command: 'npm', args: ['install', '-g', '@anthropic-ai/claude-code'] },
-    async apply({ baseURL, apiKey, model }) {
+    async apply({ baseURL, apiKey, model, models }) {
       const path = claudeSettings()
       const { value } = await readJSON(path, {})
       const env = { ...(value.env ?? {}) }
       env.ANTHROPIC_BASE_URL = baseURL
       env.ANTHROPIC_AUTH_TOKEN = apiKey
       if (model) env.ANTHROPIC_MODEL = model
+      // Claude Code takes one active model, but it resolves three named tiers
+      // and `/model <code>` switches to any model the endpoint serves, so all
+      // of them are reachable from a single setup.
+      const pick = (needle) => models.find((m) => m.code.includes(needle))?.code
+      const opus = pick('opus') ?? model
+      const sonnet = pick('sonnet') ?? model
+      const haiku = pick('haiku') ?? model
+      if (opus) env.ANTHROPIC_DEFAULT_OPUS_MODEL = opus
+      if (sonnet) env.ANTHROPIC_DEFAULT_SONNET_MODEL = sonnet
+      if (haiku) env.ANTHROPIC_DEFAULT_HAIKU_MODEL = haiku
       value.env = env
       await writeJSON(path, value)
-      return { path, notes: ['Claude Code reads the base URL without /v1'] }
+      return {
+        path,
+        notes: [
+          'Claude Code reads the base URL without /v1',
+          models.length > 1
+            ? `${models.length} models selectable with /model <code>`
+            : 'switch models with /model <code>'
+        ]
+      }
     }
   },
   {
@@ -86,10 +140,9 @@ export const TARGETS = [
     hint: 'Responses protocol, via config.toml provider',
     command: 'codex',
     kind: 'chat',
-    defaultModel: 'gpt-6.2-sol',
     configPath: codexConfig,
     install: { command: 'npm', args: ['install', '-g', '@openai/codex'] },
-    async apply({ baseURL, apiKey, model }) {
+    async apply({ baseURL, apiKey, model, models }) {
       const path = codexConfig()
       let text = (await readText(path)) ?? ''
       text = setTomlTopLevel(text, 'model_provider', tomlString(OPENKODO_PROVIDER))
@@ -104,8 +157,20 @@ export const TARGETS = [
           `experimental_bearer_token = ${tomlString(apiKey)}`
         ].join('\n')
       )
+      const notes = []
+      // Codex only knows its own built-in models until a catalogue is given to
+      // it; `model_catalog_json` is the supported way to add ours.
+      const entries = codexCatalogEntries(models, readCodexTemplate())
+      if (entries) {
+        const catalogPath = join(home(), '.codex', 'ok-models.json')
+        await writeJSON(catalogPath, { models: entries })
+        text = setTomlTopLevel(text, 'model_catalog_json', tomlString(catalogPath))
+        notes.push(`${entries.length} models added to the Codex model list`)
+      } else if (models.length > 1) {
+        notes.push('catalogue template unavailable; Codex keeps its built-in model list')
+      }
       await writeAtomic(path, ensureTrailingNewline(text))
-      return { path, notes: [] }
+      return { path, notes }
     }
   },
   {
@@ -114,25 +179,30 @@ export const TARGETS = [
     hint: 'OpenAI-compatible provider in opencode.json',
     command: 'opencode',
     kind: 'chat',
-    defaultModel: 'deepseek-v4.1-flash-1017',
     configPath: opencodeConfig,
     install: { command: 'npm', args: ['install', '-g', 'opencode-ai'] },
-    async apply({ baseURL, apiKey, model }) {
+    async apply({ baseURL, apiKey, model, models }) {
       const path = opencodeConfig()
       const { value } = await readJSON(path, {})
       const provider = { ...(value.provider ?? {}) }
-      const models = { ...(provider[OPENKODO_PROVIDER]?.models ?? {}) }
-      if (model) models[model] = { name: model }
+      const modelMap = { ...(provider[OPENKODO_PROVIDER]?.models ?? {}) }
+      const written = models.length > 0 ? models : [{ code: model, name: model }]
+      for (const m of written) {
+        if (m.code) modelMap[m.code] = { name: m.name ?? m.code }
+      }
       provider[OPENKODO_PROVIDER] = {
         npm: '@ai-sdk/openai-compatible',
         name: 'OpenKodo',
         options: { baseURL: `${baseURL}/v1`, apiKey },
-        models
+        models: modelMap
       }
       value.provider = provider
+      // Without this opencode starts on whichever model it likes; pin the
+      // chosen one while leaving every other model in the picker.
+      if (model) value.model = `${OPENKODO_PROVIDER}/${model}`
       if (!value.$schema) value.$schema = 'https://opencode.ai/config.json'
       await writeJSON(path, value)
-      return { path, notes: model ? [`default model ${model}`] : [] }
+      return { path, notes: [`${Object.keys(modelMap).length} models in the opencode picker`] }
     }
   },
   {
@@ -141,7 +211,6 @@ export const TARGETS = [
     hint: 'OpenAI-compatible model in ~/.continue/config.json',
     command: 'code',
     kind: 'chat',
-    defaultModel: 'deepseek-v4.1-flash-1017',
     configPath: continueConfig,
     // Writing ~/.continue/config.json does nothing unless the extension that
     // reads it is there, so the editor alone is not enough.
@@ -151,22 +220,25 @@ export const TARGETS = [
       return listed.status === 0 && /continue\.continue/i.test(listed.stdout ?? '')
     },
     install: { command: 'code', args: ['--install-extension', 'Continue.continue'] },
-    async apply({ baseURL, apiKey, model }) {
+    async apply({ baseURL, apiKey, model, models }) {
       const path = continueConfig()
       const { value } = await readJSON(path, {})
       const list = Array.isArray(value.models) ? value.models : []
-      const entry = {
-        title: 'OpenKodo',
+      const entries = (models.length > 0 ? models : [{ code: model, name: model }]).map((m) => ({
+        title: `OpenKodo · ${m.name ?? m.code}`,
         provider: 'openai',
-        model,
+        model: m.code,
         apiBase: `${baseURL}/v1`,
         apiKey
-      }
+      }))
+      // The chosen model goes first: Continue offers the first entry as the
+      // default when a workspace has no selection yet.
+      entries.sort((a, b) => (a.model === model ? -1 : b.model === model ? 1 : 0))
       const next = list.filter((m) => !(m && m.title === 'OpenKodo'))
-      next.unshift(entry)
-      value.models = next
+      const withoutOurs = next.filter((m) => !String(m?.title ?? '').startsWith('OpenKodo · '))
+      value.models = [...entries, ...withoutOurs]
       await writeJSON(path, value)
-      return { path, notes: ['installed as the "OpenKodo" model in Continue'] }
+      return { path, notes: [`${entries.length} models added to Continue`] }
     }
   },
   {
@@ -175,31 +247,49 @@ export const TARGETS = [
     hint: 'Responses protocol, via ~/.grok/config.toml',
     command: 'grok',
     kind: 'chat',
-    defaultModel: 'gpt-6.2-sol',
     configPath: grokConfig,
     install: {
       command: 'bash',
       args: ['-lc', 'curl -fsSL https://x.ai/cli/install.sh | bash'],
       display: 'curl -fsSL https://x.ai/cli/install.sh | bash'
     },
-    async apply({ baseURL, apiKey, model }) {
+    async apply({ baseURL, apiKey, model, models }) {
       const path = grokConfig()
       let text = (await readText(path)) ?? ''
-      const id = `${OPENKODO_PROVIDER}-${model}`.replace(/[^a-zA-Z0-9._-]/g, '-')
-      text = replaceTomlTable(
+      const written = models.length > 0 ? models : [{ code: model, name: model }]
+      const ids = []
+      for (const m of written) {
+        if (!m.code) continue
+        const id = `${OPENKODO_PROVIDER}-${m.code}`.replace(/[^a-zA-Z0-9._-]/g, '-')
+        ids.push(id)
+        text = replaceTomlTable(
+          text,
+          `[model.${id}]`,
+          [
+            `model = ${tomlString(m.code)}`,
+            `name = ${tomlString(m.name ?? m.code)}`,
+            `base_url = ${tomlString(`${baseURL}/v1`)}`,
+            `api_key = ${tomlString(apiKey)}`,
+            'api_backend = "responses"'
+          ].join('\n')
+        )
+      }
+      const active = `${OPENKODO_PROVIDER}-${model}`.replace(/[^a-zA-Z0-9._-]/g, '-')
+      const defaultId = ids.includes(active) ? active : ids[0]
+      text = setTomlTableKey(text, '[models]', 'default', tomlString(defaultId))
+      text = setTomlTableKey(
         text,
-        `[model.${id}]`,
-        [
-          `model = ${tomlString(model)}`,
-          `name = ${tomlString(`OpenKodo ${model}`)}`,
-          `base_url = ${tomlString(`${baseURL}/v1`)}`,
-          `api_key = ${tomlString(apiKey)}`,
-          'api_backend = "responses"'
-        ].join('\n')
+        '[models]',
+        'allowed_models',
+        `[${ids.map((id) => tomlString(id)).join(', ')}]`
       )
-      text = setTomlTableKey(text, '[models]', 'default', tomlString(id))
+      // Grok resolves these helper tasks by model id too; leaving them on its
+      // built-in default made it ask our endpoint for "grok-4.6" and fail.
+      for (const key of ['session_summary', 'web_search', 'prompt_suggestion', 'image_description']) {
+        text = setTomlTableKey(text, '[models]', key, tomlString(defaultId))
+      }
       await writeAtomic(path, ensureTrailingNewline(text))
-      return { path, notes: [`added model ${id}`] }
+      return { path, notes: [`${ids.length} models added to Grok Build`] }
     }
   },
   {
@@ -234,7 +324,6 @@ export const TARGETS = [
     hint: 'Gemini protocol, via a BYOM gateway in settings.json',
     command: 'agy',
     kind: 'chat',
-    defaultModel: 'claude-sonnet-5-5',
     configPath: antigravitySettings,
     install: {
       command: 'bash',
@@ -244,7 +333,7 @@ export const TARGETS = [
     // The CLI reads a BYOM gateway from `_meta.gateway.baseUrl` and appends
     // `/v1beta/models/...` itself, so the value is the site root and not the
     // /v1beta prefix. `customModels` is what puts our models in its picker.
-    async apply({ baseURL, apiKey, model }) {
+    async apply({ baseURL, apiKey, model, models }) {
       const path = antigravitySettings()
       const { value } = await readJSON(path, {})
       const meta = { ...(value._meta ?? {}) }
@@ -252,20 +341,20 @@ export const TARGETS = [
       meta.gateway = { ...(meta.gateway ?? {}), baseUrl: baseURL }
       value._meta = meta
 
-      const models = Array.isArray(value.customModels) ? value.customModels : []
-      const entry = {
-        modelName: model,
-        displayName: `OpenKodo ${model}`,
-        thinkingLevel: 'high'
-      }
-      value.customModels = [
-        entry,
-        ...models.filter((m) => !(m && m.modelName === model))
-      ]
+      const existing = Array.isArray(value.customModels) ? value.customModels : []
+      const written = models.length > 0 ? models : [{ code: model, name: model }]
+      const entries = written
+        .filter((m) => m.code)
+        .map((m) => ({ modelName: m.code, displayName: m.name ?? m.code, thinkingLevel: 'high' }))
+      const ours = new Set(entries.map((e) => e.modelName))
+      value.customModels = [...entries, ...existing.filter((e) => !ours.has(e?.modelName))]
       await writeJSON(path, value)
       return {
         path,
-        notes: ['Antigravity still asks for a one-time Google sign-in on first run']
+        notes: [
+          `${entries.length} models in the Antigravity picker`,
+          'Antigravity still asks for a one-time Google sign-in on first run'
+        ]
       }
     }
   }

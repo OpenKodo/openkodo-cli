@@ -45,10 +45,14 @@ ok                 # no argument: pick from a list
 
 Each target does the same three things:
 
-1. Reads your saved API key (run `ok auth login` first).
+1. Reads your saved API key and fetches **every chat model that key can use**
+   from `GET /v1/models` (nothing is hardcoded).
 2. Installs the tool with its vendor's own installer if it is missing.
-3. Merges only the keys that redirect it at OpenKodo, leaving every other
-   setting in the file untouched.
+3. Writes all of those models in that tool's own format, merging into the
+   existing file so other providers, models and hooks survive.
+
+In the picker, `↑`/`↓` move, `Enter` selects (Claude Code is pre-selected),
+`Esc` cancels, and a number jumps straight to that row.
 
 `--dry-run` prints the file it would write and changes nothing. `--model`
 overrides the default model for that tool; `--json` reports machine-readable
@@ -100,6 +104,7 @@ to. `ok auth logout` removes the saved file.
 | `ok doctor` | Credentials, reachability, clock skew, authentication |
 | `ok auth login/status/logout` | Manage the key on this machine |
 | `ok <tool>` / `ok connect <tool>` | Point a coding tool at OpenKodo |
+| `ok upgrade` | Install the latest release (`--check` only reports) |
 
 ### Rolling windows
 

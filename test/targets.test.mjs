@@ -17,10 +17,17 @@ after(async () => {
   await rm(home, { recursive: true, force: true })
 })
 
+const MODELS = [
+  { code: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', contextWindow: 1000000, maxOutput: 64000 },
+  { code: 'claude-opus-5-5', name: 'Claude Opus 5.5', contextWindow: 1000000, maxOutput: 64000 },
+  { code: 'gpt-6.2-sol', name: 'GPT 6.2 Sol', contextWindow: 1100000, maxOutput: 128000 }
+]
+
 const ctx = {
   baseURL: 'https://api.openkodo.ai',
   apiKey: 'ok_live_test_key',
-  model: 'claude-sonnet-5-5'
+  model: 'claude-sonnet-5-5',
+  models: MODELS
 }
 
 test('claude merges env and keeps unrelated settings', async () => {
@@ -80,7 +87,7 @@ test('opencode adds a provider without dropping mcp entries', async () => {
   assert.equal(saved.provider.openkodo.npm, '@ai-sdk/openai-compatible')
   assert.equal(saved.provider.openkodo.options.baseURL, 'https://api.openkodo.ai/v1')
   assert.equal(saved.provider.openkodo.options.apiKey, 'ok_live_test_key')
-  assert.ok(saved.provider.openkodo.models['deepseek-v4.1-flash-1017'])
+  for (const m of MODELS) assert.ok(saved.provider.openkodo.models[m.code], m.code)
 })
 
 test('continue config puts OpenKodo first and does not duplicate it', async () => {
@@ -92,8 +99,8 @@ test('continue config puts OpenKodo first and does not duplicate it', async () =
   await findTarget('vscode').apply(ctx)
   const saved = JSON.parse(await readFile(path, 'utf8'))
 
-  assert.equal(saved.models.filter((m) => m.title === 'OpenKodo').length, 1)
-  assert.equal(saved.models[0].title, 'OpenKodo')
+  assert.equal(saved.models.filter((m) => String(m.title).startsWith('OpenKodo · ')).length, MODELS.length)
+  assert.equal(saved.models[0].model, 'claude-sonnet-5-5')
   assert.equal(saved.models[0].apiBase, 'https://api.openkodo.ai/v1')
   assert.ok(saved.models.some((m) => m.title === 'Other'))
 })
@@ -133,6 +140,8 @@ test('antigravity writes the BYOM gateway and keeps other settings', async () =>
   assert.equal(saved._meta.gateway.baseUrl, 'https://api.openkodo.ai')
   assert.equal(saved._meta.gateway.headers['x-keep'], '1')
   assert.equal(saved.customModels[0].modelName, 'claude-sonnet-5-5')
+  assert.equal(saved.customModels.filter((m) => MODELS.some((x) => x.code === m.modelName)).length, MODELS.length)
   assert.equal(saved.customModels[0].thinkingLevel, 'high')
   assert.ok(saved.customModels.some((m) => m.modelName === 'existing'))
+  assert.ok(saved.customModels.some((m) => m.modelName === 'gpt-6.2-sol'))
 })

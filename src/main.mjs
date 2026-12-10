@@ -3,6 +3,7 @@ import { clearConfig, DEFAULT_BASE_URL, resolveSettings, saveConfig } from './co
 import { connectCommand, renderTargetList } from './connect.mjs'
 import { findTarget, TARGETS } from './targets.mjs'
 import { createRequire } from 'node:module'
+import { upgradeCommand } from './upgrade.mjs'
 import {
   bar,
   bold,
@@ -44,6 +45,7 @@ Commands:
   models                 Model catalogue and official prices
   ping                   Measure API latency
   doctor                 Check config, network, auth and clock
+  upgrade                Install the latest release of this CLI
   version                Print the CLI version
   help                   Show this help
 
@@ -157,6 +159,8 @@ export async function run(argv, io = {}) {
         return await ping(rest, write, fail)
       case 'doctor':
         return await doctor(rest, write, fail)
+      case 'upgrade':
+        return await upgradeCommand(rest, { write, warn, current: VERSION, parseArgs })
       default:
         if (findTarget(command)) {
           return await connect(argv, write, warn)

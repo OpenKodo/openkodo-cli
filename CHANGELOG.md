@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.4
+
+- Every harness now receives **all** chat models the API key can use, fetched
+  from `GET /v1/models` at setup time. Nothing is hardcoded and no model is
+  singled out: Codex gets a `model_catalog_json` built from its own catalogue
+  template, Claude Code gets the three tier variables plus `/model`, and
+  opencode, Continue, Grok and Antigravity get the full list in their own
+  format. Media models are filtered out using `kind` from the public catalogue.
+- `ok antigravity` works: it writes `_meta.gateway.baseUrl` (site root) and
+  `_meta.apiKey` plus one `customModels` entry per model.
+- `ok upgrade` installs the latest release; `--check` reports without
+  installing and `--json` is machine-readable. It detects an `npx` run and says
+  so instead of installing a global copy that would not replace what is running.
+- The `ok` picker is now an arrow-key menu: `↑`/`↓` move, `Enter` selects,
+  `Esc` cancels, a number jumps to that row. Claude Code is pre-selected and
+  labelled `recommended`.
+
+## 0.1.3
 ## 0.1.3
 
 - `ok version` now reports the published package version. It was a hardcoded
