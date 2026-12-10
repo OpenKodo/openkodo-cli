@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { runTool } from './exec.mjs'
 import { dim, green, red } from './format.mjs'
 
 // Updating the CLI should not require remembering the package name, the
@@ -84,7 +84,7 @@ export async function upgradeCommand(args, { write, warn, current, parseArgs, dr
   }
 
   write(`\n${dim(`npm install -g ${PACKAGE}@${latest}`)}\n`)
-  const result = spawnSync('npm', ['install', '-g', `${PACKAGE}@${latest}`], { stdio: 'inherit' })
+  const result = runTool('npm', ['install', '-g', `${PACKAGE}@${latest}`], { stdio: 'inherit' })
   if (result.error) {
     warn(`ok: could not run npm: ${result.error.message}\n`)
     return 1

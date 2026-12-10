@@ -8,10 +8,11 @@ export function configDir(env = process.env) {
   // Tests point this at a scratch directory so a run never touches the real
   // credentials of whoever is running the suite.
   if (env.OPENKODO_TEST_HOME) return join(env.OPENKODO_TEST_HOME, '.config', 'openkodo')
-  if (process.platform === 'darwin') {
+  const platform = env.OPENKODO_FORCE_PLATFORM || process.platform
+  if (platform === 'darwin') {
     return join(homedir(), 'Library', 'Application Support', 'openkodo')
   }
-  if (process.platform === 'win32') {
+  if (platform === 'win32') {
     return join(env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'openkodo')
   }
   return join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'openkodo')

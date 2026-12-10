@@ -16,8 +16,20 @@ export async function writeAtomic(path, text, { mode = 0o600 } = {}) {
   await mkdir(dirname(path), { recursive: true })
   const tmp = `${path}.ok-${process.pid}.tmp`
   await writeFile(tmp, text, { mode })
-  await chmod(tmp, mode)
-  await rename(tmp, path)
+  await chmod(tmp, mode).catch(() => {})
+  try {
+    await rename(tmp, path)
+  } catch (err) {
+    // Windows refuses to rename over an existing file in some states; replace
+    // the destination explicitly instead of failing the whole setup.
+    if (err && (err.code === 'EEXIST' || err.code === 'EPERM' || err.code === 'EACCES')) {
+      const { unlink } = await import('node:fs/promises')
+      await unlink(path).catch(() => {})
+      await rename(tmp, path)
+      return
+    }
+    throw err
+  }
 }
 
 export async function readJSON(path, fallback = {}) {

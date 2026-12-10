@@ -27,7 +27,10 @@ credits $172.40 remaining   ·   1,204 / 9,000 requests (5h)   ·   3,882 reques
 npm install -g openkodo-cli   # provides the `ok` command
 ```
 
-Requires Node 18 or newer. The package ships the source, so `npm audit` and
+Requires Node 18 or newer. Windows is supported: the CLI runs npm and
+`code` shims through the shell, restarts apps with `cmd`, and stores its key
+under `%APPDATA%\openkodo`; the Grok and Antigravity installers are
+POSIX-only, so on Windows the command prints the vendor download link instead. The package ships the source, so `npm audit` and
 `npx` show exactly what runs; there is no postinstall download.
 
 ## Connect a tool

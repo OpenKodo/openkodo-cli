@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.6
+
+- Windows support is real, not assumed: `npm`, `code` and `codex` are `.cmd`
+  shims there, so every external command now runs through the shell; VS Code
+  and Antigravity restart through `cmd` instead of `osascript`; the POSIX-only
+  vendor installers are not offered on Windows (a download link is printed
+  instead); atomic writes fall back when Windows refuses to rename over an
+  existing file; the credential directory follows `%APPDATA%`.
+- The platform can be forced with `OPENKODO_FORCE_PLATFORM` so the suite tests
+  the Windows shape on any machine.
+- (0.1.5, never published) `OpenCode` is branded correctly, and setup asks
+  whether to restart the app and does it.
+
+## 0.1.5
 ## 0.1.5
 
 - After a setup writes its config, the CLI asks whether to restart the app and

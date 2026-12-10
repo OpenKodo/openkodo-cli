@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { runTool } from './exec.mjs'
 import { createInterface } from 'node:readline/promises'
 import { dim, green, red, bold } from './format.mjs'
 import { TARGETS, detectTarget, findTarget } from './targets.mjs'
@@ -95,7 +95,8 @@ async function chooseTarget(write) {
 function runInstall(target, write, warn, { dryRun }) {
   const spec = target.install
   if (!spec) {
-    warn(`ok: ${target.label} has no automatic installer; install it first.\n`)
+    const hint = target.installHint ? ` ${target.installHint}.` : ''
+    warn(`ok: ${target.label} has no automatic installer on this platform.${hint}\n`)
     return false
   }
   const shown = spec.display ?? [spec.command, ...spec.args].join(' ')
@@ -104,7 +105,7 @@ function runInstall(target, write, warn, { dryRun }) {
     return true
   }
   write(`${dim('installing')} ${shown}\n`)
-  const result = spawnSync(spec.command, spec.args, { stdio: 'inherit' })
+  const result = runTool(spec.command, spec.args, { stdio: 'inherit' })
   if (result.error) {
     warn(`ok: could not start the installer: ${result.error.message}\n`)
     return false
@@ -156,7 +157,7 @@ async function offerRestart(target, write, { dryRun, yes }) {
     write(`${dim(`restart ${label} when you are ready`)}\n`)
     return
   }
-  const result = spawnSync(spec.command, spec.args, { stdio: 'inherit' })
+  const result = runTool(spec.command, spec.args, { stdio: 'inherit' })
   if (result.status === 76) {
     write(`${dim(`${label} is not installed as a desktop app; nothing to restart`)}\n`)
     return
