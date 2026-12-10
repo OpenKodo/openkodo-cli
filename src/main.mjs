@@ -2,6 +2,7 @@ import { APIError, createClient } from './api.mjs'
 import { clearConfig, DEFAULT_BASE_URL, resolveSettings, saveConfig } from './config.mjs'
 import { connectCommand, renderTargetList } from './connect.mjs'
 import { findTarget, TARGETS } from './targets.mjs'
+import { createRequire } from 'node:module'
 import {
   bar,
   bold,
@@ -18,7 +19,9 @@ import {
   usd
 } from './format.mjs'
 
-export const VERSION = '0.1.0'
+// Read once from package.json so `ok version` can never drift from the release
+// that was actually published.
+export const VERSION = createRequire(import.meta.url)('../package.json').version
 
 const EXIT_OK = 0
 const EXIT_ERROR = 1

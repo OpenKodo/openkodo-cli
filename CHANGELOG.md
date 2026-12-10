@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+
+- `ok version` now reports the published package version. It was a hardcoded
+  constant and still said 0.1.0 after the 0.1.2 release.
+
+## 0.1.2
 ## 0.1.2
 
 - `ok antigravity` now works: it writes the BYOM gateway
