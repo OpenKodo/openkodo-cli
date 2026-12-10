@@ -1,7 +1,8 @@
 # openkodo-cli
 
-`ok` — the OpenKodo command line client. Plan usage, model prices and account
-checks from a terminal, with no browser and no dependencies.
+`ok` — the OpenKodo command line client. Point a coding tool at OpenKodo in
+one command, then check plan usage, model prices and account state from a
+terminal. No browser, no dependencies.
 
 ```bash
 npx openkodo-cli usage
@@ -29,6 +30,43 @@ npm install -g openkodo-cli   # provides the `ok` command
 Requires Node 18 or newer. The package ships the source, so `npm audit` and
 `npx` show exactly what runs; there is no postinstall download.
 
+## Connect a tool
+
+```bash
+ok claude          # Claude Code
+ok codex           # Codex CLI
+ok opencode        # opencode
+ok vscode          # VS Code via the Continue extension
+ok grok            # Grok Build
+ok colab           # Google Colab accounts, through the Magpie plugin
+ok                 # no argument: pick from a list
+```
+
+Each target does the same three things:
+
+1. Reads your saved API key (run `ok auth login` first).
+2. Installs the tool with its vendor's own installer if it is missing.
+3. Merges only the keys that redirect it at OpenKodo, leaving every other
+   setting in the file untouched.
+
+`--dry-run` prints the file it would write and changes nothing. `--model`
+overrides the default model for that tool; `--json` reports machine-readable
+output.
+
+| Target | Config written | Protocol |
+|---|---|---|
+| `claude` | `~/.claude/settings.json` (`env`) | Anthropic |
+| `codex` | `~/.codex/config.toml` (`[model_providers.openkodo]`) | Responses |
+| `opencode` | `~/.config/opencode/opencode.json` (`provider.openkodo`) | OpenAI-compatible |
+| `vscode` | `~/.continue/config.json` (`models[]`) | OpenAI-compatible |
+| `grok` | `~/.grok/config.toml` (`[model.openkodo-*]`) | Responses |
+| `colab` | Magpie plugin registry | plugin, not a model API |
+
+`antigravity` is listed but blocked: Antigravity CLI only speaks Gemini
+(`/v1beta/...:streamGenerateContent`) and `api.openkodo.ai` does not serve that
+protocol yet. The command exits non-zero and writes nothing, instead of leaving
+a tool installed that cannot reach us.
+
 ## Sign in
 
 ```bash
@@ -53,11 +91,12 @@ to. `ok auth logout` removes the saved file.
 | `ok usage` | Month, 5-hour and 7-day meters, credits left, request counts |
 | `ok usage --watch` | Refresh until interrupted (tmux pane, second screen) |
 | `ok usage --json` | Stable fields, automatic when stdout is not a TTY |
-| `ok models` | Catalogue with official prices and plan availability |
+| `ok models` | Catalogue with official prices |
 | `ok whoami` | Account, plan, renewal date, remaining credits |
 | `ok ping` | Three round trips to `/api/health` |
 | `ok doctor` | Credentials, reachability, clock skew, authentication |
 | `ok auth login/status/logout` | Manage the key on this machine |
+| `ok <tool>` / `ok connect <tool>` | Point a coding tool at OpenKodo |
 
 ### Rolling windows
 

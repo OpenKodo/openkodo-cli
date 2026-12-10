@@ -2,9 +2,12 @@ import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-export const DEFAULT_BASE_URL = 'https://api.openkodo.dev'
+export const DEFAULT_BASE_URL = 'https://api.openkodo.ai'
 
 export function configDir(env = process.env) {
+  // Tests point this at a scratch directory so a run never touches the real
+  // credentials of whoever is running the suite.
+  if (env.OPENKODO_TEST_HOME) return join(env.OPENKODO_TEST_HOME, '.config', 'openkodo')
   if (process.platform === 'darwin') {
     return join(homedir(), 'Library', 'Application Support', 'openkodo')
   }

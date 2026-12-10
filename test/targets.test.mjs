@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+import { findTarget } from '../src/targets.mjs'
+
+let home
+
+before(async () => {
+  home = await mkdtemp(join(tmpdir(), 'ok-targets-'))
+  process.env.OPENKODO_TEST_HOME = home
+})
+
+after(async () => {
+  delete process.env.OPENKODO_TEST_HOME
+  await rm(home, { recursive: true, force: true })
+})
+
+const ctx = {
+  baseURL: 'https://api.openkodo.ai',
+  apiKey: 'ok_live_test_key',
+  model: 'claude-sonnet-5-5'
+}
+
+test('claude merges env and keeps unrelated settings', async () => {
+  const path = join(home, '.claude', 'settings.json')
+  await mkdir(join(home, '.claude'), { recursive: true })
+  await writeFile(path, JSON.stringify({ theme: 'dark', env: { KEEP: '1' } }))
+
+  await findTarget('claude').apply(ctx)
+  const saved = JSON.parse(await readFile(path, 'utf8'))
+
+  assert.equal(saved.theme, 'dark')
+  assert.equal(saved.env.KEEP, '1')
+  assert.equal(saved.env.ANTHROPIC_BASE_URL, 'https://api.openkodo.ai')
+  assert.equal(saved.env.ANTHROPIC_AUTH_TOKEN, 'ok_live_test_key')
+  assert.equal(saved.env.ANTHROPIC_MODEL, 'claude-sonnet-5-5')
+})
+
+test('codex writes a provider table and keeps other tables', async () => {
+  const path = join(home, '.codex', 'config.toml')
+  await mkdir(join(home, '.codex'), { recursive: true })
+  await writeFile(
+    path,
+    ['model = "old-model"', '', '[mcp_servers.node_repl]', 'command = "node"', ''].join('\n')
+  )
+
+  await findTarget('codex').apply({ ...ctx, model: 'gpt-6.2-sol' })
+  const text = await readFile(path, 'utf8')
+
+  assert.match(text, /^model = "gpt-6\.2-sol"$/m)
+  assert.match(text, /^model_provider = "openkodo"$/m)
+  assert.match(text, /^\[model_providers\.openkodo\]$/m)
+  assert.match(text, /base_url = "https:\/\/api\.openkodo\.ai\/v1"/)
+  assert.match(text, /wire_api = "responses"/)
+  assert.match(text, /experimental_bearer_token = "ok_live_test_key"/)
+  assert.match(text, /\[mcp_servers\.node_repl\]/)
+})
+
+test('codex replaces the provider table on a second run instead of appending', async () => {
+  const path = join(home, '.codex', 'config.toml')
+  await findTarget('codex').apply({ ...ctx, apiKey: 'ok_live_second' })
+  const text = await readFile(path, 'utf8')
+
+  assert.equal((text.match(/^\[model_providers\.openkodo\]$/gm) ?? []).length, 1)
+  assert.match(text, /experimental_bearer_token = "ok_live_second"/)
+})
+
+test('opencode adds a provider without dropping mcp entries', async () => {
+  const path = join(home, '.config', 'opencode', 'opencode.json')
+  await mkdir(join(home, '.config', 'opencode'), { recursive: true })
+  await writeFile(path, JSON.stringify({ mcp: { x: {} } }))
+
+  await findTarget('opencode').apply({ ...ctx, model: 'deepseek-v4.1-flash-1017' })
+  const saved = JSON.parse(await readFile(path, 'utf8'))
+
+  assert.deepEqual(saved.mcp, { x: {} })
+  assert.equal(saved.$schema, 'https://opencode.ai/config.json')
+  assert.equal(saved.provider.openkodo.npm, '@ai-sdk/openai-compatible')
+  assert.equal(saved.provider.openkodo.options.baseURL, 'https://api.openkodo.ai/v1')
+  assert.equal(saved.provider.openkodo.options.apiKey, 'ok_live_test_key')
+  assert.ok(saved.provider.openkodo.models['deepseek-v4.1-flash-1017'])
+})
+
+test('continue config puts OpenKodo first and does not duplicate it', async () => {
+  const path = join(home, '.continue', 'config.json')
+  await mkdir(join(home, '.continue'), { recursive: true })
+  await writeFile(path, JSON.stringify({ models: [{ title: 'Other' }] }))
+
+  await findTarget('vscode').apply(ctx)
+  await findTarget('vscode').apply(ctx)
+  const saved = JSON.parse(await readFile(path, 'utf8'))
+
+  assert.equal(saved.models.filter((m) => m.title === 'OpenKodo').length, 1)
+  assert.equal(saved.models[0].title, 'OpenKodo')
+  assert.equal(saved.models[0].apiBase, 'https://api.openkodo.ai/v1')
+  assert.ok(saved.models.some((m) => m.title === 'Other'))
+})
+
+test('grok writes a model table and repoints default', async () => {
+  const path = join(home, '.grok', 'config.toml')
+  await mkdir(join(home, '.grok'), { recursive: true })
+  await writeFile(path, ['[models]', 'default = "grok-4-7"', '', '[model.grok-4-7]', 'model = "grok-4.7"', ''].join('\n'))
+
+  await findTarget('grok').apply({ ...ctx, model: 'gpt-6.2-sol' })
+  const text = await readFile(path, 'utf8')
+
+  assert.match(text, /^default = "openkodo-gpt-6\.2-sol"$/m)
+  assert.match(text, /^\[model\.openkodo-gpt-6\.2-sol\]$/m)
+  assert.match(text, /api_backend = "responses"/)
+  assert.match(text, /\[model\.grok-4-7\]/)
+})
+
+test('antigravity is blocked before it installs or writes', async () => {
+  const target = findTarget('antigravity')
+  assert.match(target.blocked, /Gemini/)
+})

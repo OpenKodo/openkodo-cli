@@ -1,7 +1,7 @@
 {
   "name": "openkodo-cli",
-  "version": "0.0.1",
-  "description": "OpenKodo usage, models and account checks from your terminal",
+  "version": "0.1.0",
+  "description": "OpenKodo usage, models and one-command setup for coding tools",
   "type": "module",
   "bin": {
     "ok": "bin/ok.mjs"
@@ -21,17 +21,21 @@
     "lint": "node --check src/main.mjs"
   },
   "keywords": [
-    "openkodo",
+    "api",
+    "claude",
     "cli",
-    "usage",
+    "codex",
     "credits",
     "llm",
-    "api"
+    "opencode",
+    "openkodo",
+    "setup",
+    "usage"
   ],
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/OpenKodo/openkodo-cli.git"
   },
-  "homepage": "https://openkodo.dev"
+  "homepage": "https://openkodo.ai"
 }

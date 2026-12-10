@@ -1,5 +1,7 @@
 import { APIError, createClient } from './api.mjs'
 import { clearConfig, DEFAULT_BASE_URL, resolveSettings, saveConfig } from './config.mjs'
+import { connectCommand, renderTargetList } from './connect.mjs'
+import { findTarget, TARGETS } from './targets.mjs'
 import {
   bar,
   bold,
@@ -16,7 +18,7 @@ import {
   usd
 } from './format.mjs'
 
-export const VERSION = '0.0.1'
+export const VERSION = '0.1.0'
 
 const EXIT_OK = 0
 const EXIT_ERROR = 1
@@ -29,6 +31,8 @@ Usage:
   ok <command> [flags]
 
 Commands:
+  ok <tool>              Point a tool at OpenKodo (claude, codex, opencode, ...)
+  connect [tool]         Same, spelled out; with no tool it asks
   auth login --key KEY   Save an API key for this machine
   auth status            Show the configured key and account
   auth logout            Remove the saved key
@@ -53,6 +57,8 @@ Environment:
   NO_COLOR               Disable colour
 
 Examples:
+  ok claude
+  ok
   ok auth login --key ok_live_...
   ok usage
   ok usage --json | jq .credits_remaining_micros
@@ -103,8 +109,13 @@ export async function run(argv, io = {}) {
   const warn = (s) => stderr.write(s)
 
   if (argv.length === 0) {
-    write(HELP)
-    return EXIT_OK
+    // A bare `ok` is the shortest path to a working setup; fall back to help
+    // when there is no terminal to ask in.
+    if (!process.stdin.isTTY) {
+      write(HELP)
+      return EXIT_OK
+    }
+    return await connect([], write, warn)
   }
 
   const command = argv[0]
@@ -129,6 +140,8 @@ export async function run(argv, io = {}) {
       case '-v':
         write(`ok ${VERSION}\n`)
         return EXIT_OK
+      case 'connect':
+        return await connect(rest, write, warn)
       case 'auth':
         return await auth(rest, write, warn, fail)
       case 'whoami':
@@ -142,6 +155,9 @@ export async function run(argv, io = {}) {
       case 'doctor':
         return await doctor(rest, write, fail)
       default:
+        if (findTarget(command)) {
+          return await connect(argv, write, warn)
+        }
         warn(`ok: unknown command "${command}"\n\n${HELP}`)
         return EXIT_ERROR
     }
@@ -151,6 +167,19 @@ export async function run(argv, io = {}) {
 }
 
 // ---- auth ----------------------------------------------------------------
+
+async function connect(rest, write, warn) {
+  const { flags, positional } = parseArgs(rest, {
+    values: ['base-url', 'model'],
+    bools: ['json', 'yes', 'dry-run']
+  })
+  if (positional[0] && !findTarget(positional[0])) {
+    warn(`ok: unknown tool "${positional[0]}"\n\n${renderTargetList()}\n`)
+    return EXIT_ERROR
+  }
+  const settings = await resolveSettings(flags['base-url'] ?? '')
+  return await connectCommand(rest, { write, warn, settings, parseArgs })
+}
 
 async function auth(rest, write, warn, fail) {
   const [sub, ...args] = rest
@@ -374,16 +403,17 @@ async function models(rest, write, fail) {
     write(`${JSON.stringify(list, null, 2)}\n`)
     return EXIT_OK
   }
-  const rows = [['CODE', 'NAME', 'CONTEXT', 'PRICE', 'PLANS']]
+  // Which plan a model belongs to is internal: the catalogue used to expose
+  // plan_codes, which told anyone reading `ok models` how the tiers are gated.
+  const rows = [['CODE', 'NAME', 'CONTEXT', 'PRICE']]
   for (const m of list) {
-    let plans = 'all'
-    if (m.wallet_only) plans = 'wallet only'
-    else if (m.plan_codes?.length) plans = m.plan_codes.join(', ')
-    if (m.coming_soon) plans = 'coming soon'
-    rows.push([m.code, m.name, contextLabel(m.context_window), modelPrice(m), plans])
+    const name = m.coming_soon ? `${m.name} (soon)` : m.name
+    const price = m.wallet_only ? `${modelPrice(m)} · wallet` : modelPrice(m)
+    rows.push([m.code, name, contextLabel(m.context_window), price])
   }
-  write(`${table(rows, [false, false, true, true, false])}\n`)
+  write(`${table(rows, [false, false, true, true])}\n`)
   write(`\n${dim('Prices are the official per-million-token rates for chat models.')}\n`)
+  write(`${dim('“wallet” means plan credit does not cover it; top up credit balance to use it.')}\n`)
   return EXIT_OK
 }
 
