@@ -145,3 +145,16 @@ test('antigravity writes the BYOM gateway and keeps other settings', async () =>
   assert.ok(saved.customModels.some((m) => m.modelName === 'existing'))
   assert.ok(saved.customModels.some((m) => m.modelName === 'gpt-6.2-sol'))
 })
+
+test('OpenCode is branded in camel case', () => {
+  assert.equal(findTarget('opencode').label, 'OpenCode')
+})
+
+test('desktop targets declare how to restart; CLI targets say so instead', () => {
+  assert.equal(findTarget('claude').restart, undefined)
+  assert.equal(findTarget('codex').restart, undefined)
+  if (process.platform === 'darwin') {
+    assert.ok(findTarget('vscode').restart, 'VS Code restart should exist on macOS')
+    assert.match(findTarget('vscode').restart.args.join(' '), /Visual Studio Code/)
+  }
+})

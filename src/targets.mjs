@@ -175,7 +175,7 @@ export const TARGETS = [
   },
   {
     id: 'opencode',
-    label: 'opencode',
+    label: 'OpenCode',
     hint: 'OpenAI-compatible provider in opencode.json',
     command: 'opencode',
     kind: 'chat',
@@ -212,6 +212,19 @@ export const TARGETS = [
     command: 'code',
     kind: 'chat',
     configPath: continueConfig,
+    // The editor only reads Continue's config at startup, so a restart is part
+    // of applying the change.
+    restart:
+      process.platform === 'darwin'
+        ? {
+            label: 'Visual Studio Code',
+            command: 'bash',
+            args: [
+              '-lc',
+              'osascript -e \'quit app "Visual Studio Code"\' >/dev/null 2>&1; sleep 1; open -a "Visual Studio Code"'
+            ]
+          }
+        : null,
     // Writing ~/.continue/config.json does nothing unless the extension that
     // reads it is there, so the editor alone is not enough.
     probe() {
@@ -325,6 +338,19 @@ export const TARGETS = [
     command: 'agy',
     kind: 'chat',
     configPath: antigravitySettings,
+    // The CLI itself is per-session; only the desktop app holds the old
+    // settings in memory. Skip cleanly when it is not installed.
+    restart:
+      process.platform === 'darwin'
+        ? {
+            label: 'Antigravity',
+            command: 'bash',
+            args: [
+              '-lc',
+              'if [ -d /Applications/Antigravity.app ]; then osascript -e \'quit app "Antigravity"\' >/dev/null 2>&1; sleep 1; open -a Antigravity; else exit 76; fi'
+            ]
+          }
+        : null,
     install: {
       command: 'bash',
       args: ['-lc', 'curl -fsSL https://antigravity.google/install.sh | bash'],

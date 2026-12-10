@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.5
+
+- After a setup writes its config, the CLI asks whether to restart the app and
+  does it: VS Code is quit and reopened, Antigravity's desktop app likewise
+  when it is installed. `--yes` answers without prompting; a non-interactive
+  run prints the one-line hint instead. CLI tools keep a hint because a running
+  session cannot be restarted from here.
+- The tool is branded `OpenCode` in the picker and in output.
+
+## 0.1.4
 ## 0.1.4
 
 - Every harness now receives **all** chat models the API key can use, fetched

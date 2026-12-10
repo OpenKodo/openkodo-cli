@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { createInterface } from 'node:readline/promises'
 import { dim, green, red, bold } from './format.mjs'
 import { TARGETS, detectTarget, findTarget } from './targets.mjs'
 import { fetchCatalogue, pickModel } from './catalogue.mjs'
@@ -115,6 +116,58 @@ function runInstall(target, write, warn, { dryRun }) {
   return true
 }
 
+async function askYesNo(question, fallback = true) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout })
+  try {
+    const answer = (await rl.question(`${question} [${fallback ? 'Y/n' : 'y/N'}] `)).trim().toLowerCase()
+    if (!answer) return fallback
+    return answer === 'y' || answer === 'yes'
+  } catch {
+    // Ctrl-D or a closed stdin: treat it as "not now" rather than an error.
+    return false
+  } finally {
+    rl.close()
+  }
+}
+
+// A config file is only read at startup. Prompting here is the difference
+// between "ready" and actually ready: the tool reopens with the new provider
+// instead of the user discovering it later.
+async function offerRestart(target, write, { dryRun, yes }) {
+  const spec = target.restart
+  const label = spec?.label ?? target.label
+  if (!spec) {
+    write(`\n${dim(`restart ${target.label} to pick up the config`)}\n`)
+    return
+  }
+  if (dryRun) {
+    write(`\n${dim(`would restart ${label}`)}\n`)
+    return
+  }
+  let proceed = yes
+  if (!proceed) {
+    if (!process.stdin.isTTY) {
+      write(`\n${dim(`restart ${label} to pick up the config`)}\n`)
+      return
+    }
+    proceed = await askYesNo(`Restart ${label} now?`, true)
+  }
+  if (!proceed) {
+    write(`${dim(`restart ${label} when you are ready`)}\n`)
+    return
+  }
+  const result = spawnSync(spec.command, spec.args, { stdio: 'inherit' })
+  if (result.status === 76) {
+    write(`${dim(`${label} is not installed as a desktop app; nothing to restart`)}\n`)
+    return
+  }
+  if (result.error) {
+    write(`${dim(`could not restart ${label}: ${result.error.message}`)}\n`)
+    return
+  }
+  write(`${green('restarted')} ${label}\n`)
+}
+
 export async function connectCommand(args, { write, warn, settings, parseArgs, dryRun = false }) {
   const { flags, positional } = parseArgs(args, {
     values: ['base-url', 'model'],
@@ -209,5 +262,6 @@ export async function connectCommand(args, { write, warn, settings, parseArgs, d
   if (target.id === 'claude') {
     write(`${dim('Claude Code keeps its own login; the API key above takes precedence for requests.')}\n`)
   }
+  await offerRestart(target, write, { dryRun: isDry, yes: flags.yes === true })
   return 0
 }

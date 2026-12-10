@@ -54,6 +54,10 @@ Each target does the same three things:
 In the picker, `↑`/`↓` move, `Enter` selects (Claude Code is pre-selected),
 `Esc` cancels, and a number jumps straight to that row.
 
+After writing, the CLI asks whether to restart the app and restarts VS Code or
+Antigravity when you say yes (`--yes` skips the prompt). CLI tools print a
+one-line reminder instead, since a running session cannot be restarted for you.
+
 `--dry-run` prints the file it would write and changes nothing. `--model`
 overrides the default model for that tool; `--json` reports machine-readable
 output.
