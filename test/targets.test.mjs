@@ -112,7 +112,27 @@ test('grok writes a model table and repoints default', async () => {
   assert.match(text, /\[model\.grok-4-7\]/)
 })
 
-test('antigravity is blocked before it installs or writes', async () => {
-  const target = findTarget('antigravity')
-  assert.match(target.blocked, /Gemini/)
+test('antigravity writes the BYOM gateway and keeps other settings', async () => {
+  const path = join(home, '.gemini', 'antigravity-cli', 'settings.json')
+  await mkdir(join(home, '.gemini', 'antigravity-cli'), { recursive: true })
+  await writeFile(
+    path,
+    JSON.stringify({
+      theme: 'dark',
+      _meta: { gateway: { headers: { 'x-keep': '1' } } },
+      customModels: [{ modelName: 'existing', displayName: 'Existing' }]
+    })
+  )
+
+  await findTarget('antigravity').apply(ctx)
+  const saved = JSON.parse(await readFile(path, 'utf8'))
+
+  assert.equal(saved.theme, 'dark')
+  assert.equal(saved._meta.apiKey, 'ok_live_test_key')
+  // baseUrl must be the site root: the CLI appends /v1beta/models itself.
+  assert.equal(saved._meta.gateway.baseUrl, 'https://api.openkodo.ai')
+  assert.equal(saved._meta.gateway.headers['x-keep'], '1')
+  assert.equal(saved.customModels[0].modelName, 'claude-sonnet-5-5')
+  assert.equal(saved.customModels[0].thinkingLevel, 'high')
+  assert.ok(saved.customModels.some((m) => m.modelName === 'existing'))
 })

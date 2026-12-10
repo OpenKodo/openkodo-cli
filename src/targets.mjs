@@ -231,22 +231,42 @@ export const TARGETS = [
   {
     id: 'antigravity',
     label: 'Antigravity CLI',
-    hint: 'Gemini protocol only',
+    hint: 'Gemini protocol, via a BYOM gateway in settings.json',
     command: 'agy',
-    kind: 'gemini',
-    // Refuse before installing: shipping a tool we cannot point at OpenKodo
-    // would just cost the user a download and leave them stuck.
-    blocked:
-      'Antigravity CLI only speaks Gemini (/v1beta/...:streamGenerateContent), ' +
-      'and api.openkodo.ai does not serve that protocol yet. Install skipped, nothing written.',
+    kind: 'chat',
+    defaultModel: 'claude-sonnet-5-5',
     configPath: antigravitySettings,
     install: {
       command: 'bash',
       args: ['-lc', 'curl -fsSL https://antigravity.google/install.sh | bash'],
       display: 'see https://antigravity.google/docs/install (CLI tab)'
     },
-    async apply() {
-      throw new Error('Antigravity CLI cannot be pointed at OpenKodo yet.')
+    // The CLI reads a BYOM gateway from `_meta.gateway.baseUrl` and appends
+    // `/v1beta/models/...` itself, so the value is the site root and not the
+    // /v1beta prefix. `customModels` is what puts our models in its picker.
+    async apply({ baseURL, apiKey, model }) {
+      const path = antigravitySettings()
+      const { value } = await readJSON(path, {})
+      const meta = { ...(value._meta ?? {}) }
+      meta.apiKey = apiKey
+      meta.gateway = { ...(meta.gateway ?? {}), baseUrl: baseURL }
+      value._meta = meta
+
+      const models = Array.isArray(value.customModels) ? value.customModels : []
+      const entry = {
+        modelName: model,
+        displayName: `OpenKodo ${model}`,
+        thinkingLevel: 'high'
+      }
+      value.customModels = [
+        entry,
+        ...models.filter((m) => !(m && m.modelName === model))
+      ]
+      await writeJSON(path, value)
+      return {
+        path,
+        notes: ['Antigravity still asks for a one-time Google sign-in on first run']
+      }
     }
   }
 ]

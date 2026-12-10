@@ -39,6 +39,7 @@ ok opencode        # opencode
 ok vscode          # VS Code via the Continue extension
 ok grok            # Grok Build
 ok colab           # Google Colab accounts, through the Magpie plugin
+ok antigravity     # Antigravity CLI
 ok                 # no argument: pick from a list
 ```
 
@@ -61,11 +62,13 @@ output.
 | `vscode` | `~/.continue/config.json` (`models[]`) | OpenAI-compatible |
 | `grok` | `~/.grok/config.toml` (`[model.openkodo-*]`) | Responses |
 | `colab` | Magpie plugin registry | plugin, not a model API |
+| `antigravity` | `~/.gemini/antigravity-cli/settings.json` (`_meta.gateway`) | Gemini, via BYOM |
 
-`antigravity` is listed but blocked: Antigravity CLI only speaks Gemini
-(`/v1beta/...:streamGenerateContent`) and `api.openkodo.ai` does not serve that
-protocol yet. The command exits non-zero and writes nothing, instead of leaving
-a tool installed that cannot reach us.
+`antigravity` writes `_meta.gateway.baseUrl` as the **site root** — the CLI
+appends `/v1beta/models/...` itself — plus `_meta.apiKey` and a `customModels`
+entry so our model appears in its picker. Antigravity still requires a one-time
+Google sign-in on first run; that sign-in is the tool's own, and inference then
+goes to OpenKodo.
 
 ## Sign in
 

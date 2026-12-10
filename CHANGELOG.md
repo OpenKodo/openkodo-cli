@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.2
+
+- `ok antigravity` now works: it writes the BYOM gateway
+  (`_meta.gateway.baseUrl` + `_meta.apiKey`) and a `customModels` entry into
+  Antigravity's `settings.json`. The base URL is the site root because the CLI
+  appends `/v1beta/models/...` itself. A one-time Google sign-in is still
+  required by the tool.
+
+## 0.1.1
+
+- Never published; skipped.
+
 ## 0.1.0
 
 - `ok <tool>` and `ok connect [tool]`: point a coding tool at OpenKodo in one
