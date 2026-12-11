@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.11
+
+- `ok usage --percent` prints the same three meters with percentages only: no
+  dollar amounts, no credit balance, no request counts. Screenshots, status
+  bars and support replies can carry the plan state without exposing prices.
+- `--percent` also applies to `ok usage --watch`; `--json` is unchanged.
+
 ## 0.1.10
 
 - `ok` paints the menu immediately from a cached profile instead of waiting for

@@ -55,6 +55,7 @@ Commands:
 Flags:
   --json                 Machine-readable output (automatic when piped)
   --watch                Usage: refresh until interrupted
+  --percent              Usage: percentages only, no dollar amounts
   --interval 5s          Usage: refresh interval
   --no-color             Disable ANSI colour
   --base-url URL         API base URL (default ${DEFAULT_BASE_URL})
@@ -328,7 +329,7 @@ function formatDate(iso) {
 async function usage(rest, write, warn, fail) {
   const { flags } = parseArgs(rest, {
     values: ['base-url', 'interval'],
-    bools: ['json', 'watch', 'no-color']
+    bools: ['json', 'watch', 'no-color', 'percent']
   })
   if (flags['no-color']) colors.enabled = false
   const settings = await resolveSettings(flags['base-url'] ?? '')
@@ -341,7 +342,7 @@ async function usage(rest, write, warn, fail) {
       write(`${JSON.stringify(data, null, 2)}\n`)
       return EXIT_OK
     }
-    write(`${renderUsage(data)}\n`)
+    write(`${renderUsage(data, Date.now(), { percent: flags.percent })}\n`)
     return EXIT_OK
   }
 
@@ -363,7 +364,7 @@ async function usage(rest, write, warn, fail) {
       if (flags.json) {
         write(`${JSON.stringify(data)}\n`)
       } else {
-        write(`${renderUsage(data)}\n`)
+        write(`${renderUsage(data, Date.now(), { percent: flags.percent })}\n`)
         write(`\n${dim(`refreshing every ${duration(interval)} · ctrl-c to stop`)}\n`)
       }
     } catch (err) {
@@ -374,7 +375,7 @@ async function usage(rest, write, warn, fail) {
   return EXIT_OK
 }
 
-export function renderUsage(u, now = Date.now()) {
+export function renderUsage(u, now = Date.now(), { percent: onlyPercent = false } = {}) {
   const lines = []
   lines.push(`${bold('OpenKodo')}  ·  ${u.plan} (${u.plan_code})  ·  ${u.email}`, '')
 
@@ -383,9 +384,9 @@ export function renderUsage(u, now = Date.now()) {
     const row = [
       'month  ',
       bar(percent(used, u.credits_included_micros)),
-      `${percent(used, u.credits_included_micros).toFixed(0).padStart(3)}%`,
-      `${usd(used)} / ${usd(u.credits_included_micros)}`
+      `${percent(used, u.credits_included_micros).toFixed(0).padStart(3)}%`
     ]
+    if (!onlyPercent) row.push(`${usd(used)} / ${usd(u.credits_included_micros)}`)
     if (u.period_end) row.push(`renews in ${duration(new Date(u.period_end).getTime() - now)}`)
     lines.push(row.join('   '))
   }
@@ -397,7 +398,7 @@ export function renderUsage(u, now = Date.now()) {
         '5 hours',
         bar(pct),
         `${pct.toFixed(0).padStart(3)}%`,
-        `${usd(u.cost_5h_micros)} / ${usd(u.credits_per_5h_micros)}`,
+        ...(onlyPercent ? [] : [`${usd(u.cost_5h_micros)} / ${usd(u.credits_per_5h_micros)}`]),
         untilWindowStart(u.oldest_5h, 5 * 3_600_000, now)
       ].join('   ')
     )
@@ -410,10 +411,17 @@ export function renderUsage(u, now = Date.now()) {
         '7 days ',
         bar(pct),
         `${pct.toFixed(0).padStart(3)}%`,
-        `${usd(u.cost_7d_micros)} / ${usd(u.credits_per_week_micros)}`,
+        ...(onlyPercent ? [] : [`${usd(u.cost_7d_micros)} / ${usd(u.credits_per_week_micros)}`]),
         untilWindowStart(u.oldest_7d, 7 * 86_400_000, now)
       ].join('   ')
     )
+  }
+
+  if (onlyPercent) {
+    // Percent mode is for screenshots, status bars and support replies: the
+    // meters and when they come back, nothing that looks like a separate
+    // quota or a dollar balance.
+    return lines.join('\n')
   }
 
   let tail = `${dim('credits')} ${bold(usd(u.credits_remaining_micros))} remaining`

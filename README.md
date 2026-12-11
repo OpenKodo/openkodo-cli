@@ -112,6 +112,7 @@ to. `ok auth logout` removes the saved file.
 |---|---|
 | `ok usage` | Month, 5-hour and 7-day meters, credits left, request counts |
 | `ok usage --watch` | Refresh until interrupted (tmux pane, second screen) |
+| `ok usage --percent` | The same meters with percentages only — no dollar amounts |
 | `ok usage --json` | Stable fields, automatic when stdout is not a TTY |
 | `ok models` | Catalogue with official prices |
 | `ok whoami` | Account, plan, renewal date, remaining credits |
