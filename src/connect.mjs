@@ -1,8 +1,8 @@
 import { runTool } from './exec.mjs'
-import { createInterface } from 'node:readline/promises'
 import { dim, green, red, bold } from './format.mjs'
 import { TARGETS, detectTarget, findTarget } from './targets.mjs'
 import { fetchCatalogue, pickModel } from './catalogue.mjs'
+import { askYesNo, pickOne, renderMenu } from './prompt.mjs'
 
 // `ok <harness>` is the whole point of this command: pick the tool, install it
 // the way its vendor documents, then write only the keys that redirect it at
@@ -13,127 +13,33 @@ export function renderTargetList() {
   return rows.join('\n')
 }
 
-// Arrow-key picker. The list is redrawn in place, so the terminal shows one
-// menu instead of scrolling a prompt for every keystroke.
+// The picker is shared with the home menu so both behave identically.
 export function renderPicker(list, selected) {
-  return list
-    .map((t, i) => {
-      const cursor = i === selected ? `${green('❯')} ` : '  '
-      const tag = t.recommended ? `  ${dim('recommended')}` : ''
-      return `${cursor}${t.label.padEnd(28)}${tag}\x1b[K`
-    })
-    .join('\n')
+  return renderMenu(
+    list.map((t) => `${t.label.padEnd(28)}${t.recommended ? `  ${dim('recommended')}` : ''}`),
+    selected
+  )
 }
 
 async function chooseTarget(write) {
-  write(`${bold('Which tool should use OpenKodo?')}\n\n`)
-
-  if (!process.stdin.isTTY || typeof process.stdin.setRawMode !== 'function') {
+  if (!process.stdin.isTTY) {
+    write(`${bold('Which tool should use OpenKodo?')}\n\n`)
     TARGETS.forEach((t, i) => {
       write(`  ${String(i + 1).padStart(2)}) ${t.label.padEnd(26)} ${dim(t.id)}\n`)
     })
     write('\nnot a terminal; pass a target id instead, e.g. `ok claude`\n')
     return null
   }
-
-  const start = Math.max(0, TARGETS.findIndex((t) => t.recommended))
-  let selected = start
-  write(`${renderPicker(TARGETS, selected)}\n`)
-  write(`${dim('↑/↓ move · enter select · esc cancel')}\n`)
-
-  const stdin = process.stdin
-  stdin.setRawMode(true)
-  stdin.resume()
-  stdin.setEncoding('utf8')
-
-  const redraw = () => {
-    // Move back over the list plus the hint line, then repaint both.
-    write(`\x1b[${TARGETS.length + 1}A\r`)
-    write(`${renderPicker(TARGETS, selected)}\n`)
-    write(`${dim('↑/↓ move · enter select · esc cancel')}\n`)
-  }
-
-  const choice = await new Promise((resolve) => {
-    const finish = (value) => {
-      stdin.removeListener('data', onData)
-      stdin.setRawMode(false)
-      stdin.pause()
-      resolve(value)
-    }
-    const onData = (chunk) => {
-      // A read can contain several keys; walk them one at a time.
-      for (let i = 0; i < chunk.length; i += 1) {
-        const key = chunk[i]
-        // Arrow keys arrive as ESC [ A/B, so they must be matched before a
-        // lone ESC is read as "cancel".
-        if (chunk.startsWith('\u001b[A', i) || (key === 'k' && chunk.length === 1)) {
-          selected = (selected - 1 + TARGETS.length) % TARGETS.length
-          redraw()
-          i += 2
-          continue
-        }
-        if (chunk.startsWith('\u001b[B', i) || (key === 'j' && chunk.length === 1)) {
-          selected = (selected + 1) % TARGETS.length
-          redraw()
-          i += 2
-          continue
-        }
-        if (key === '\u0003' || key === '\u001b') return finish(null) // ctrl-c / esc
-        if (key === '\r' || key === '\n') return finish(TARGETS[selected])
-        if (key >= '1' && key <= '9') {
-          const index = Number(key) - 1
-          if (index < TARGETS.length) return finish(TARGETS[index])
-        }
-      }
-    }
-    stdin.on('data', onData)
+  const index = await pickOne({
+    write,
+    title: `${bold('Which tool should use OpenKodo?')}\n`,
+    labels: TARGETS.map((t) => `${t.label.padEnd(28)}${t.recommended ? `  ${dim('recommended')}` : ''}`),
+    initial: Math.max(0, TARGETS.findIndex((t) => t.recommended)),
+    footer: '↑/↓ move · enter select · esc cancel'
   })
-
-  return choice
+  return index === null ? null : TARGETS[index]
 }
 
-function runInstall(target, write, warn, { dryRun }) {
-  const spec = target.install
-  if (!spec) {
-    const hint = target.installHint ? ` ${target.installHint}.` : ''
-    warn(`ok: ${target.label} has no automatic installer on this platform.${hint}\n`)
-    return false
-  }
-  const shown = spec.display ?? [spec.command, ...spec.args].join(' ')
-  if (dryRun) {
-    write(`${dim('would run')} ${shown}\n`)
-    return true
-  }
-  write(`${dim('installing')} ${shown}\n`)
-  const result = runTool(spec.command, spec.args, { stdio: 'inherit' })
-  if (result.error) {
-    warn(`ok: could not start the installer: ${result.error.message}\n`)
-    return false
-  }
-  if (result.status !== 0) {
-    warn(`ok: installer exited ${result.status}; fix it and re-run.\n`)
-    return false
-  }
-  return true
-}
-
-async function askYesNo(question, fallback = true) {
-  const rl = createInterface({ input: process.stdin, output: process.stdout })
-  try {
-    const answer = (await rl.question(`${question} [${fallback ? 'Y/n' : 'y/N'}] `)).trim().toLowerCase()
-    if (!answer) return fallback
-    return answer === 'y' || answer === 'yes'
-  } catch {
-    // Ctrl-D or a closed stdin: treat it as "not now" rather than an error.
-    return false
-  } finally {
-    rl.close()
-  }
-}
-
-// A config file is only read at startup. Prompting here is the difference
-// between "ready" and actually ready: the tool reopens with the new provider
-// instead of the user discovering it later.
 async function offerRestart(target, write, { dryRun, yes }) {
   const spec = target.restart
   const label = spec?.label ?? target.label
@@ -151,7 +57,7 @@ async function offerRestart(target, write, { dryRun, yes }) {
       write(`\n${dim(`restart ${label} to pick up the config`)}\n`)
       return
     }
-    proceed = await askYesNo(`Restart ${label} now?`, true)
+    proceed = await askYesNo(write, `Restart ${label} now?`, true)
   }
   if (!proceed) {
     write(`${dim(`restart ${label} when you are ready`)}\n`)

@@ -36,6 +36,7 @@ POSIX-only, so on Windows the command prints the vendor download link instead. T
 ## Connect a tool
 
 ```bash
+ok                 # menu: usage, models, connect a tool, account, logout
 ok claude          # Claude Code
 ok codex           # Codex CLI
 ok opencode        # opencode
@@ -84,8 +85,13 @@ goes to OpenKodo.
 ## Sign in
 
 ```bash
+ok                 # asks for the key, then opens the menu
 ok auth login --key ok_live_...
 ```
+
+Signed out, `ok` prompts for the key with the input masked, validates it
+against the API before saving, and only then shows the menu. `ok logout`
+removes it.
 
 The key is stored in your user config directory with `0600` permissions
 (`~/Library/Application Support/openkodo` on macOS, `~/.config/openkodo` on
@@ -109,6 +115,8 @@ to. `ok auth logout` removes the saved file.
 | `ok whoami` | Account, plan, renewal date, remaining credits |
 | `ok ping` | Three round trips to `/api/health` |
 | `ok doctor` | Credentials, reachability, clock skew, authentication |
+| `ok` | Interactive menu for everything below |
+| `ok logout` | Remove the saved key (`ok auth logout` also works) |
 | `ok auth login/status/logout` | Manage the key on this machine |
 | `ok <tool>` / `ok connect <tool>` | Point a coding tool at OpenKodo |
 | `ok upgrade` | Install the latest release (`--check` only reports) |

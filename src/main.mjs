@@ -4,6 +4,7 @@ import { connectCommand, renderTargetList } from './connect.mjs'
 import { findTarget, TARGETS } from './targets.mjs'
 import { createRequire } from 'node:module'
 import { upgradeCommand } from './upgrade.mjs'
+import { homeMenu } from './menu.mjs'
 import {
   bar,
   bold,
@@ -37,9 +38,11 @@ Usage:
 Commands:
   ok <tool>              Point a tool at OpenKodo (claude, codex, opencode, ...)
   connect [tool]         Same, spelled out; with no tool it asks
+  ok                     Open the menu: usage, models, setup and settings
   auth login --key KEY   Save an API key for this machine
   auth status            Show the configured key and account
   auth logout            Remove the saved key
+  logout                 Same as auth logout
   whoami                 Account, plan and renewal date
   usage                  Plan, 5-hour and 7-day usage
   models                 Model catalogue and official prices
@@ -113,16 +116,6 @@ export async function run(argv, io = {}) {
   const write = (s) => stdout.write(s)
   const warn = (s) => stderr.write(s)
 
-  if (argv.length === 0) {
-    // A bare `ok` is the shortest path to a working setup; fall back to help
-    // when there is no terminal to ask in.
-    if (!process.stdin.isTTY) {
-      write(HELP)
-      return EXIT_OK
-    }
-    return await connect([], write, warn)
-  }
-
   const command = argv[0]
   const rest = argv.slice(1)
 
@@ -131,6 +124,28 @@ export async function run(argv, io = {}) {
     if (err instanceof APIError && (err.status === 401 || err.status === 403)) return EXIT_AUTH
     if (/cannot reach/i.test(err.message)) return EXIT_NETWORK
     return EXIT_ERROR
+  }
+
+  // The menu reuses the same command implementations, so a menu action and a
+  // typed command can never drift apart.
+  const actions = {
+    usage: () => usage([], write, warn, fail),
+    models: () => models([], write, fail),
+    setup: () => connect([], write, warn),
+    account: () => whoami([], write, fail),
+    doctor: () => doctor([], write, fail),
+    upgrade: () => upgradeCommand(['--check'], { write, warn, current: VERSION, parseArgs })
+  }
+
+  // A bare `ok` opens the menu. Pipes and CI get help so a non-interactive
+  // run never blocks on a prompt.
+  if (command === undefined) {
+    if (!process.stdin.isTTY) {
+      write(HELP)
+      return EXIT_OK
+    }
+    const settings = await resolveSettings('')
+    return await homeMenu({ write, warn, settings, actions })
   }
 
   try {
@@ -145,6 +160,14 @@ export async function run(argv, io = {}) {
       case '-v':
         write(`ok ${VERSION}\n`)
         return EXIT_OK
+      case 'logout': {
+        await clearConfig()
+        write('Saved credentials removed.\n')
+        if (process.env.OPENKODO_API_KEY) {
+          write('OPENKODO_API_KEY is still set in this shell; unset it to fully sign out.\n')
+        }
+        return EXIT_OK
+      }
       case 'connect':
         return await connect(rest, write, warn)
       case 'auth':

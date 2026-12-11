@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.7
+
+- Bare `ok` is now the product: an arrow-key menu for usage, models, connecting
+  a tool, account, diagnostics, CLI updates and logging out. Nobody has to
+  remember a subcommand.
+- Signed out, `ok` asks for the API key first — masked as you type, validated
+  before it is saved — and only then shows the menu. It no longer drops a
+  logged-out user straight into the model picker.
+- `ok logout` removes the saved key; `ok auth logout` still works.
+- The menu and `ok connect` share one picker, one confirm prompt and one
+  masked-key prompt, so the two entry points cannot drift.
+
+## 0.1.6
 ## 0.1.6
 
 - Windows support is real, not assumed: `npm`, `code` and `codex` are `.cmd`
