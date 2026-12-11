@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.9
+
+- The menu is a rounded panel with the account on its own line, a blank
+  separator, and a status line under it — the layout OpenCode's TUI uses, not a
+  loose list of lines.
+- Panels keep one fixed width and clip long text, so a narrow terminal or a long
+  error message cannot break the frame.
+- Still dependency-free. OpenTUI (what OpenCode uses) now requires Bun 1.3+ or
+  Node 26; Ink 8 requires Node 22. Neither is worth forcing on a CLI that has to
+  install on Node 18, so the renderer keeps that design with plain ANSI.
+
+## 0.1.8
+## 0.1.8
+
+- The interactive CLI now uses a full-screen model: it owns the terminal's
+  alternate screen, draws one complete frame at a time, and gives the terminal
+  back on exit. A menu action can no longer leave the previous menu above the
+  new screen, which is what made Account look like two stacked menus.
+- Every action gets its own screen with a real header, its output, and
+  "press enter to return"; the menu is redrawn from a blank screen afterwards.
+- The login screen follows the same layout, and a rejected key is reported in
+  the header instead of scrolling away.
+
+## 0.1.7
 ## 0.1.7
 
 - Bare `ok` is now the product: an arrow-key menu for usage, models, connecting

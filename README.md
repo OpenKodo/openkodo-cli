@@ -89,8 +89,10 @@ ok                 # asks for the key, then opens the menu
 ok auth login --key ok_live_...
 ```
 
-Signed out, `ok` prompts for the key with the input masked, validates it
-against the API before saving, and only then shows the menu. `ok logout`
+`ok` takes over the terminal's alternate screen, so each menu and each result
+is a single clean screen rather than lines scrolling into view. Signed out, it
+prompts for the key with the input masked, validates it against the API before
+saving, and only then shows the menu. `ok logout`
 removes it.
 
 The key is stored in your user config directory with `0600` permissions

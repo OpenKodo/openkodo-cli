@@ -1,4 +1,5 @@
-import { dim, green } from './format.mjs'
+import { green, dim } from './format.mjs'
+import { clearScreen, enterScreen, panel, screenActive } from './screen.mjs'
 
 // Shared terminal widgets. Raw mode is used for keys so the same code works in
 // macOS Terminal, Windows Terminal, iTerm and a plain Linux TTY.
@@ -12,23 +13,26 @@ function rawMode(enable) {
   return true
 }
 
-// Arrow-key menu. `labels` are plain strings; the selected row gets a cursor.
 export function renderMenu(labels, selected) {
   return labels
-    .map((label, i) => `${i === selected ? green('❯') : ' '} ${label}\x1b[K`)
+    .map((label, i) => `${i === selected ? green('❯') : ' '} ${label}`)
     .join('\n')
 }
 
-export async function pickOne({ write, title, labels, initial = 0, footer = '↑/↓ move · enter select · esc back' }) {
+// Arrow-key menu drawn as one full frame. The alternate screen means an action
+// screen and the menu can never be visible at the same time.
+export async function pickOne({ write, title, subtitle, labels, initial = 0, footer }) {
   if (!process.stdin.isTTY || !rawMode(true)) return null
+  const restore = screenActive() ? () => {} : enterScreen(write)
   let selected = Math.min(Math.max(initial, 0), Math.max(labels.length - 1, 0))
-  const paint = (first) => {
-    if (!first) write(`\x1b[${labels.length + 2}A\r`)
-    write(`${title}\n`)
-    write(`${renderMenu(labels, selected)}\n`)
-    write(`${dim(footer)}\n`)
+
+  const paint = () => {
+    clearScreen(write)
+    const body = labels.map((label, i) => `${i === selected ? green('❯') : ' '} ${label}`)
+    const lines = panel({ title: title ?? 'OpenKodo', subtitle, body })
+    write(`${lines.join('\n')}\n${dim(footer ?? '↑/↓ move · enter select · esc back')}\n`)
   }
-  paint(true)
+  paint()
   process.stdin.setEncoding('utf8')
 
   const choice = await new Promise((resolve) => {
@@ -42,13 +46,13 @@ export async function pickOne({ write, title, labels, initial = 0, footer = '↑
         const key = chunk[i]
         if (chunk.startsWith('\u001b[A', i) || (key === 'k' && chunk.length === 1)) {
           selected = (selected - 1 + labels.length) % labels.length
-          paint(false)
+          paint()
           i += 2
           continue
         }
         if (chunk.startsWith('\u001b[B', i) || (key === 'j' && chunk.length === 1)) {
           selected = (selected + 1) % labels.length
-          paint(false)
+          paint()
           i += 2
           continue
         }
@@ -58,7 +62,29 @@ export async function pickOne({ write, title, labels, initial = 0, footer = '↑
     }
     process.stdin.on('data', onData)
   })
+
+  restore()
   return choice
+}
+
+// Waits for a key so a result screen stays up until the customer has read it.
+export async function waitForEnter(write, hint = 'press enter to return') {
+  if (!process.stdin.isTTY || !rawMode(true)) return
+  write(`\n${dim(hint)}\n`)
+  process.stdin.setEncoding('utf8')
+  await new Promise((resolve) => {
+    const finish = () => {
+      process.stdin.removeListener('data', onData)
+      rawMode(false)
+      resolve()
+    }
+    const onData = (chunk) => {
+      for (const ch of chunk) {
+        if (ch === '\r' || ch === '\n' || ch === '\u001b' || ch === '\u0003') return finish()
+      }
+    }
+    process.stdin.on('data', onData)
+  })
 }
 
 // Reads a secret without echoing it. Used for the API key, which is long and
