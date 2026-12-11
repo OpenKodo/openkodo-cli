@@ -1,8 +1,10 @@
 import { createClient } from './api.mjs'
-import { clearConfig, saveConfig } from './config.mjs'
+import { clearConfig, saveConfig, saveProfile } from './config.mjs'
 import { askSecret, pickOne, waitForEnter } from './prompt.mjs'
 import { bold, dim, green } from './format.mjs'
 import { clearScreen, enterScreen, rule } from './screen.mjs'
+import { setBusy } from './busy.mjs'
+import { createSpinner } from './spinner.mjs'
 
 // The bare `ok` command is the product, not a shortcut: sign in once, then do
 // everything from one screen at a time so nobody has to remember subcommands
@@ -11,7 +13,7 @@ import { clearScreen, enterScreen, rule } from './screen.mjs'
 export const MENU_ITEMS = [
   { id: 'usage', label: 'Usage and credits' },
   { id: 'models', label: 'Models and prices' },
-  { id: 'setup', label: 'Connect a tool' },
+  { id: 'setup', label: 'Connect a tool  (Claude, Codex, OpenCode…)' },
   { id: 'account', label: 'Account' },
   { id: 'doctor', label: 'Run diagnostics' },
   { id: 'upgrade', label: 'Check for CLI updates' },
@@ -35,9 +37,9 @@ export async function loginFlow({ write, warn, settings }) {
   }
   try {
     const usage = await createClient(settings.baseURL, key).usage()
-    await saveConfig({ baseURL: settings.baseURL, apiKey: key })
+    await saveConfig({ baseURL: settings.baseURL, apiKey: key, email: usage.email, plan: usage.plan })
     write(`\n${green('signed in')} ${usage.email} · ${usage.plan}\n`)
-    return { ...settings, apiKey: key, keyFrom: 'config' }
+    return { ...settings, apiKey: key, keyFrom: 'config', email: usage.email, plan: usage.plan }
   } catch (err) {
     warn(`ok: the key was not accepted — ${err.message}\n`)
     return null
@@ -51,7 +53,24 @@ function actionHeader(write, label) {
 
 export async function homeMenu({ write, warn, settings, actions }) {
   let current = settings
-  let accountLine = null
+  // Paint from the cached profile: the menu must appear instantly, not after a
+  // round trip. A missing cache is refreshed in the background for next time.
+  let accountLine = current.email && current.plan ? `${current.email} · ${current.plan}` : ''
+  const spinner = createSpinner(write)
+  setBusy((label) => spinner.start(label), () => spinner.stop())
+
+  const refreshProfile = (target) => {
+    if (!target.apiKey) return
+    createClient(target.baseURL, target.apiKey)
+      .usage()
+      .then((usage) => {
+        accountLine = `${usage.email} · ${usage.plan}`
+        return saveProfile(usage.email, usage.plan)
+      })
+      .catch(() => {})
+  }
+  if (!accountLine) refreshProfile(current)
+
   const restore = enterScreen(write)
 
   try {
@@ -61,18 +80,7 @@ export async function homeMenu({ write, warn, settings, actions }) {
         const signed = await loginFlow({ write, warn, settings: current })
         if (!signed) return 0
         current = signed
-        accountLine = null
-      }
-
-      if (accountLine === null) {
-        try {
-          const usage = await createClient(current.baseURL, current.apiKey).usage()
-          accountLine = `${usage.email} · ${usage.plan}`
-        } catch (err) {
-          // Say it in the header rather than printing above the menu, where the
-          // next full-screen repaint would wipe it.
-          accountLine = `key not accepted · ${err.message}`
-        }
+        accountLine = signed.email && signed.plan ? `${signed.email} · ${signed.plan}` : ''
       }
 
       const index = await pickOne({
@@ -92,8 +100,8 @@ export async function homeMenu({ write, warn, settings, actions }) {
         clearScreen(write)
         write(`${bold('OpenKodo')}\n${rule()}\n\nLogged out.\n`)
         await waitForEnter(write)
-        current = { ...current, apiKey: '', keyFrom: '' }
-        accountLine = null
+        current = { ...current, apiKey: '', keyFrom: '', email: '', plan: '' }
+        accountLine = ''
         continue
       }
 
@@ -107,9 +115,11 @@ export async function homeMenu({ write, warn, settings, actions }) {
         warn(`ok: ${err.message}\n`)
       }
       await waitForEnter(write)
-      if (item.id === 'account') accountLine = null
+      if (item.id === 'account') refreshProfile(current)
     }
   } finally {
+    spinner.stop()
+    setBusy(null, null)
     restore()
   }
 }

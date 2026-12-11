@@ -29,10 +29,12 @@ export async function loadConfig() {
     const parsed = JSON.parse(raw)
     return {
       baseURL: typeof parsed.base_url === 'string' ? parsed.base_url : '',
-      apiKey: typeof parsed.api_key === 'string' ? parsed.api_key : ''
+      apiKey: typeof parsed.api_key === 'string' ? parsed.api_key : '',
+      email: typeof parsed.email === 'string' ? parsed.email : '',
+      plan: typeof parsed.plan === 'string' ? parsed.plan : ''
     }
   } catch (err) {
-    if (err && err.code === 'ENOENT') return { baseURL: '', apiKey: '' }
+    if (err && err.code === 'ENOENT') return { baseURL: '', apiKey: '', email: '', plan: '' }
     if (err instanceof SyntaxError) {
       throw new Error(`config at ${configPath()} is not valid JSON`)
     }
@@ -40,14 +42,16 @@ export async function loadConfig() {
   }
 }
 
-export async function saveConfig({ baseURL, apiKey }) {
+export async function saveConfig({ baseURL, apiKey, email = '', plan = '' }) {
   const dir = configDir()
   await mkdir(dir, { recursive: true, mode: 0o700 })
   const path = configPath()
   const tmp = `${path}.tmp`
-  await writeFile(tmp, `${JSON.stringify({ base_url: baseURL, api_key: apiKey }, null, 2)}\n`, {
-    mode: 0o600
-  })
+  await writeFile(
+    tmp,
+    `${JSON.stringify({ base_url: baseURL, api_key: apiKey, email, plan }, null, 2)}\n`,
+    { mode: 0o600 }
+  )
   await chmod(tmp, 0o600)
   await rename(tmp, path)
   void dirname(path)
@@ -58,12 +62,30 @@ export async function clearConfig() {
   await rm(configPath(), { force: true })
 }
 
+// Keeps the account line fresh without a network call on every menu paint.
+export async function saveProfile(email, plan) {
+  const saved = await loadConfig()
+  if (!saved.apiKey || (!email && !plan)) return
+  await saveConfig({ baseURL: saved.baseURL, apiKey: saved.apiKey, email, plan })
+}
+
+// The brand moved to openkodo.ai. A config written before that still points at
+// the old host; rewrite it once so every command, and the menu footer, show the
+// current endpoint.
+const LEGACY_HOST = /openkodo\.dev/i
+const LEGACY_HOST_ALL = /openkodo\.dev/gi
+
 // Order: flag > environment > saved file > default.
 export async function resolveSettings(baseURLFlag = '') {
   const saved = await loadConfig()
   let baseURL = saved.baseURL.trim()
   let apiKey = saved.apiKey.trim()
   let keyFrom = apiKey ? 'config' : ''
+  let migrated = false
+  if (baseURL && LEGACY_HOST.test(baseURL)) {
+    baseURL = baseURL.replace(LEGACY_HOST_ALL, 'openkodo.ai')
+    migrated = true
+  }
 
   if (process.env.OPENKODO_BASE_URL?.trim()) baseURL = process.env.OPENKODO_BASE_URL.trim()
   if (process.env.OPENKODO_API_KEY?.trim()) {
@@ -73,5 +95,9 @@ export async function resolveSettings(baseURLFlag = '') {
   if (baseURLFlag.trim()) baseURL = baseURLFlag.trim()
   if (!baseURL) baseURL = DEFAULT_BASE_URL
 
-  return { baseURL, apiKey, keyFrom }
+  if (migrated && !process.env.OPENKODO_BASE_URL?.trim() && !baseURLFlag.trim()) {
+    await saveConfig({ baseURL, apiKey, email: saved.email, plan: saved.plan })
+  }
+
+  return { baseURL, apiKey, keyFrom, email: saved.email, plan: saved.plan }
 }

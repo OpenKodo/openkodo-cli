@@ -1,3 +1,5 @@
+import { busyStart, busyStop } from './busy.mjs'
+
 export class APIError extends Error {
   constructor(status, code, message) {
     super(code ? `${code} (${status}): ${message}` : `HTTP ${status}: ${message}`)
@@ -18,6 +20,7 @@ export function createClient(baseURL, apiKey) {
     if (auth) headers.authorization = `Bearer ${apiKey}`
 
     let response
+    busyStart('Contacting OpenKodo…')
     try {
       response = await fetch(`${base}${path}`, {
         headers,
@@ -25,6 +28,8 @@ export function createClient(baseURL, apiKey) {
       })
     } catch (err) {
       throw new Error(`cannot reach ${base}: ${err?.cause?.message ?? err.message}`)
+    } finally {
+      busyStop()
     }
 
     const body = await response.text()

@@ -1,4 +1,5 @@
 import { bold, dim } from './format.mjs'
+import { busyStart, busyStop } from './busy.mjs'
 
 // The setup command must write every model the account can actually use, not
 // a hardcoded favourite. The authenticated /v1/models is already narrowed by
@@ -31,10 +32,11 @@ export async function fetchCatalogue({ baseURL, apiKey, fetchImpl = fetch }) {
   // kind; joining the two keeps the picker to models that take a prompt.
   const kinds = new Map()
   try {
+    busyStart('Reading the model catalogue…')
     const pub = await fetchImpl(`${base}/api/public/models`, {
       headers: { accept: 'application/json' },
       signal: AbortSignal.timeout(20_000)
-    })
+    }).finally(() => busyStop())
     if (pub.ok) {
       for (const m of (await pub.json()).models ?? []) {
         if (m?.code) kinds.set(m.code, m.kind ?? 'chat')
@@ -44,10 +46,11 @@ export async function fetchCatalogue({ baseURL, apiKey, fetchImpl = fetch }) {
     // A missing public catalogue only costs the media filter.
   }
 
+  busyStart('Reading the model catalogue…')
   const response = await fetchImpl(`${base}/v1/models`, {
     headers: authHeaders,
     signal: AbortSignal.timeout(20_000)
-  })
+  }).finally(() => busyStop())
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   const list = (await response.json()).data ?? []
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.10
+
+- `ok` paints the menu immediately from a cached profile instead of waiting for
+  a `/api/plugin/usage` round trip; the cache is refreshed in the background
+  and after login.
+- A saved `openkodo.dev` endpoint is migrated to `openkodo.ai` on read and
+  written back once, so the footer no longer shows the old host.
+- The setup row names what it can connect: `Connect a tool  (Claude, Codex,
+  OpenCode…)`.
+- Every network-bound action shows a spinner while it waits, so pressing enter
+  never looks like nothing happened.
+
+## 0.1.9
 ## 0.1.9
 
 - The menu is a rounded panel with the account on its own line, a blank

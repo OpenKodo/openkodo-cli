@@ -1,6 +1,6 @@
 {
   "name": "openkodo-cli",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "OpenKodo usage, models and one-command setup for coding tools",
   "type": "module",
   "bin": {

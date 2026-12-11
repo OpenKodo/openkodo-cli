@@ -1,5 +1,5 @@
 import { APIError, createClient } from './api.mjs'
-import { clearConfig, DEFAULT_BASE_URL, resolveSettings, saveConfig } from './config.mjs'
+import { clearConfig, DEFAULT_BASE_URL, resolveSettings, saveConfig, saveProfile } from './config.mjs'
 import { connectCommand, renderTargetList } from './connect.mjs'
 import { findTarget, TARGETS } from './targets.mjs'
 import { createRequire } from 'node:module'
@@ -293,6 +293,7 @@ async function whoami(rest, write, fail) {
   const { flags } = parseArgs(rest, { values: ['base-url'], bools: ['json'] })
   const settings = await resolveSettings(flags['base-url'] ?? '')
   const usage = await createClient(settings.baseURL, settings.apiKey).usage()
+  await saveProfile(usage.email, usage.plan).catch(() => {})
   if (flags.json) {
     write(`${JSON.stringify(usage, null, 2)}\n`)
     return EXIT_OK
@@ -335,6 +336,7 @@ async function usage(rest, write, warn, fail) {
 
   if (!flags.watch) {
     const data = await client.usage()
+    await saveProfile(data.email, data.plan).catch(() => {})
     if (flags.json) {
       write(`${JSON.stringify(data, null, 2)}\n`)
       return EXIT_OK

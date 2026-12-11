@@ -17,6 +17,13 @@ test('the menu covers everything a customer needs', () => {
   assert.equal(new Set(ids).size, ids.length, 'ids must be unique')
 })
 
+test('the connect row names the tools it supports', () => {
+  const setup = MENU_ITEMS.find((item) => item.id === 'setup')
+  for (const name of ['Claude', 'Codex', 'OpenCode']) {
+    assert.match(setup.label, new RegExp(name), name)
+  }
+})
+
 test('renderMenu puts the cursor on the selected row', () => {
   const lines = renderMenu(['one', 'two'], 1).split('\n')
   assert.match(lines[1], /❯/)
