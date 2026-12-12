@@ -12,6 +12,7 @@ import {
   writeAtomic,
   writeJSON
 } from './fsutil.mjs'
+import { applyDshConfig, dshSettingsPath } from './dsh.mjs'
 
 // Each harness reads a different file in a different shape. A target owns one
 // of them: how to find the tool, how to install it the official way, and which
@@ -313,6 +314,18 @@ export const TARGETS = [
       }
       await writeAtomic(path, ensureTrailingNewline(text))
       return { path, notes: [`${ids.length} models added to Grok Build`] }
+    }
+  },
+  {
+    id: 'dsh',
+    label: 'DeepSeek Harness',
+    hint: 'OpenAI-compatible provider in ~/.dsh',
+    command: 'dsh',
+    kind: 'chat',
+    configPath: dshSettingsPath,
+    install: { command: 'npm', args: ['install', '-g', '@deepseek-ai/dsh'] },
+    async apply({ baseURL, apiKey, model, models }) {
+      return applyDshConfig({ baseURL, apiKey, model, models })
     }
   },
   {

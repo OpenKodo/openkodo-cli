@@ -1,6 +1,6 @@
 {
   "name": "openkodo-cli",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": "OpenKodo usage, models and one-command setup for coding tools",
   "type": "module",
   "bin": {
@@ -37,5 +37,8 @@
     "type": "git",
     "url": "git+https://github.com/OpenKodo/openkodo-cli.git"
   },
-  "homepage": "https://openkodo.ai"
+  "homepage": "https://openkodo.ai",
+  "dependencies": {
+    "yaml": "^2.9.1"
+  }
 }

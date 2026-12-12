@@ -8,6 +8,30 @@ import { askYesNo, pickOne, renderMenu } from './prompt.mjs'
 // the way its vendor documents, then write only the keys that redirect it at
 // OpenKodo. Nothing here rewrites a file wholesale.
 
+function runInstall(target, write, warn, { dryRun }) {
+  const spec = target.install
+  if (!spec) {
+    warn(`ok: ${target.label} has no automatic installer; ${target.installHint ?? 'install it first.'}\n`)
+    return false
+  }
+  const shown = spec.display ?? [spec.command, ...spec.args].join(' ')
+  if (dryRun) {
+    write(`${dim('would run')} ${shown}\n`)
+    return true
+  }
+  write(`${dim('installing')} ${shown}\n`)
+  const result = runTool(spec.command, spec.args, { stdio: 'inherit' })
+  if (result.error) {
+    warn(`ok: could not start the installer: ${result.error.message}\n`)
+    return false
+  }
+  if (result.status !== 0) {
+    warn(`ok: installer exited ${result.status}; fix it and re-run.\n`)
+    return false
+  }
+  return true
+}
+
 export function renderTargetList() {
   const rows = TARGETS.map((t) => `  ${t.id.padEnd(12)} ${t.label.padEnd(26)} ${dim(t.hint)}`)
   return rows.join('\n')

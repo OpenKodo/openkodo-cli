@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.12
+
+- `ok dsh` connects DeepSeek Harness: writes the `llm-pi-ai` provider with
+  every chat model the key can use, pins the default model, and stores the key
+  for both the web UI (`.credentials.yaml`) and headless runs (`.env`).
+- Merges the profile `cordis.patch.yml` by id, so other providers and comments
+  survive; before the first boot it writes `settings.yaml`, which dsh imports.
+- Restores the installer runner in `ok <tool>`: a tool that is not installed is
+  now installed instead of failing with `runInstall is not defined`.
+- Adds `yaml` (the parser dsh itself uses) to merge those files without
+  rewriting the rest of the document.
+
 ## 0.1.11
 
 - `ok usage --percent` prints the same three meters with percentages only: no

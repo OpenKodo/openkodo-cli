@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
+import { parse } from 'yaml'
 import { findTarget } from '../src/targets.mjs'
 
 let home
@@ -157,4 +158,75 @@ test('desktop targets declare how to restart; CLI targets say so instead', () =>
     assert.ok(findTarget('vscode').restart, 'VS Code restart should exist on macOS')
     assert.match(findTarget('vscode').restart.args.join(' '), /Visual Studio Code/)
   }
+})
+
+test('dsh writes settings.yaml before the first profile boots', async () => {
+  const dsh = join(home, '.dsh-fresh')
+  process.env.DSH_HOME = dsh
+  await mkdir(dsh, { recursive: true })
+  await writeFile(join(dsh, 'settings.yaml'), 'llm-deepseek:\n  apiKey: keep-me\n')
+
+  const result = await findTarget('dsh').apply(ctx)
+  assert.equal(result.path, join(dsh, 'settings.yaml'))
+
+  const saved = parse(await readFile(join(dsh, 'settings.yaml'), 'utf8'))
+  assert.equal(saved['llm-deepseek'].apiKey, 'keep-me')
+  assert.equal(saved['llm-pi-ai'].providers.openkodo.api, 'openai-completions')
+  assert.equal(saved['llm-pi-ai'].providers.openkodo.baseURL, 'https://api.openkodo.ai/v1')
+  assert.equal(saved['llm-pi-ai'].providers.openkodo.models.length, MODELS.length)
+  assert.equal(saved['agent-default-model'].provider, 'openkodo')
+  assert.equal(saved['agent-default-model'].model, 'claude-sonnet-5-5')
+
+  const credentials = parse(await readFile(join(dsh, '.credentials.yaml'), 'utf8'))
+  assert.equal(credentials.version, 1)
+  assert.equal(credentials.refs.OPENKODO_API_KEY, 'ok_live_test_key')
+  assert.match(await readFile(join(dsh, '.env'), 'utf8'), /^OPENKODO_API_KEY=ok_live_test_key$/m)
+  delete process.env.DSH_HOME
+})
+
+test('dsh merges every profile patch without dropping other providers', async () => {
+  const dsh = join(home, '.dsh-profiles')
+  process.env.DSH_HOME = dsh
+  const web = join(dsh, 'profiles', 'web')
+  const headless = join(dsh, 'profiles', 'headless')
+  await mkdir(web, { recursive: true })
+  await mkdir(headless, { recursive: true })
+  await writeFile(
+    join(web, 'cordis.patch.yml'),
+    [
+      '# keep this comment',
+      '- id: llm-pi-ai',
+      '  config:',
+      '    providers:',
+      '      other:',
+      '        api: openai-completions',
+      '        baseURL: https://other.example/v1',
+      ''
+    ].join('\n')
+  )
+  await writeFile(join(headless, 'cordis.patch.yml'), '[]\n')
+
+  await findTarget('dsh').apply(ctx)
+
+  const webText = await readFile(join(web, 'cordis.patch.yml'), 'utf8')
+  assert.match(webText, /# keep this comment/)
+  const webDoc = parse(webText)
+  const adapter = webDoc.find((row) => row.id === 'llm-pi-ai')
+  assert.equal(adapter.config.providers.other.baseURL, 'https://other.example/v1')
+  assert.equal(adapter.config.providers.openkodo.baseURL, 'https://api.openkodo.ai/v1')
+  assert.equal(adapter.config.providers.openkodo.models.length, MODELS.length)
+  const defaultModel = webDoc.find((row) => row.id === 'agent-default-model')
+  assert.equal(defaultModel.config.model, 'claude-sonnet-5-5')
+
+  const headlessDoc = parse(await readFile(join(headless, 'cordis.patch.yml'), 'utf8'))
+  assert.equal(
+    headlessDoc.find((row) => row.id === 'llm-pi-ai').config.providers.openkodo.models.length,
+    MODELS.length
+  )
+
+  // Running setup twice must not add a second openkodo provider.
+  await findTarget('dsh').apply(ctx)
+  const again = parse(await readFile(join(web, 'cordis.patch.yml'), 'utf8'))
+  assert.equal(again.filter((row) => row.id === 'llm-pi-ai').length, 1)
+  delete process.env.DSH_HOME
 })

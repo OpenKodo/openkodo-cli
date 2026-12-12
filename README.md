@@ -2,7 +2,7 @@
 
 `ok` — the OpenKodo command line client. Point a coding tool at OpenKodo in
 one command, then check plan usage, model prices and account state from a
-terminal. No browser, no dependencies.
+terminal. No browser, no build step.
 
 ```bash
 npx openkodo-cli usage
@@ -42,6 +42,7 @@ ok codex           # Codex CLI
 ok opencode        # opencode
 ok vscode          # VS Code via the Continue extension
 ok grok            # Grok Build
+ok dsh             # DeepSeek Harness
 ok colab           # Google Colab accounts, through the Magpie plugin
 ok antigravity     # Antigravity CLI
 ok                 # no argument: pick from a list
@@ -73,6 +74,7 @@ output.
 | `opencode` | `~/.config/opencode/opencode.json` (`provider.openkodo`) | OpenAI-compatible |
 | `vscode` | `~/.continue/config.json` (`models[]`) | OpenAI-compatible |
 | `grok` | `~/.grok/config.toml` (`[model.openkodo-*]`) | Responses |
+| `dsh` | `$DSH_HOME` (`~/.dsh`) profile patch (`llm-pi-ai.providers.openkodo`) | OpenAI-compatible |
 | `colab` | Magpie plugin registry | plugin, not a model API |
 | `antigravity` | `~/.gemini/antigravity-cli/settings.json` (`_meta.gateway`) | Gemini, via BYOM |
 
