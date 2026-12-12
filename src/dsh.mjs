@@ -2,6 +2,7 @@ import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isMap, isSeq, parseDocument } from 'yaml'
+import { runTool } from './exec.mjs'
 import { readText, writeAtomic } from './fsutil.mjs'
 
 // DeepSeek Harness reads a YAML profile patch, not a JSON settings file. The
@@ -183,6 +184,21 @@ async function listProfiles(root) {
   }
 }
 
+// `settings.yaml` is imported only after the first app boot, so a brand-new
+// install would spend that first session on dsh's own `deepseek-official`
+// default. Ask the launcher to materialize the two shipped profiles without
+// booting them, then patch the files directly and the very first run is ours.
+function initializeProfiles() {
+  for (const name of ['web', 'headless']) {
+    const result = runTool('dsh', ['--profile', name, '--dump-default-config'], {
+      stdio: 'ignore',
+      timeout: 120_000
+    })
+    if (result.error || result.status !== 0) return false
+  }
+  return true
+}
+
 function ensureNewline(text) {
   return text.endsWith('\n') ? text : `${text}\n`
 }
@@ -221,7 +237,10 @@ export async function applyDshConfig({ baseURL, apiKey, model, models }) {
   await mergeCredentials(join(root, '.credentials.yaml'), apiKey)
   await mergeDotEnv(join(root, '.env'), apiKey)
 
-  const profiles = await listProfiles(join(root, 'profiles'))
+  let profiles = await listProfiles(join(root, 'profiles'))
+  if (profiles.length === 0 && initializeProfiles()) {
+    profiles = await listProfiles(join(root, 'profiles'))
+  }
   const notes = [`${unique.length} models in the DeepSeek Harness model picker`]
   let path
 

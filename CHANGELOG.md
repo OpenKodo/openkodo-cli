@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.13
+
+- Initialize the shipped `web` and `headless` profiles before writing them, so
+  the very first `dsh` run uses OpenKodo; the previous build only wrote
+  `settings.yaml`, which dsh imports after that first session has already
+  selected its own default model.
+
 ## 0.1.12
 
 - `ok dsh` connects DeepSeek Harness: writes the `llm-pi-ai` provider with
