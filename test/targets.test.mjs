@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { parse } from 'yaml'
 import { findTarget } from '../src/targets.mjs'
+import { ompConfigPath } from '../src/omp.mjs'
 
 let home
 
@@ -145,6 +146,60 @@ test('antigravity writes the BYOM gateway and keeps other settings', async () =>
   assert.equal(saved.customModels[0].thinkingLevel, 'high')
   assert.ok(saved.customModels.some((m) => m.modelName === 'existing'))
   assert.ok(saved.customModels.some((m) => m.modelName === 'gpt-6.2-sol'))
+})
+
+test('omp merges a provider and keeps other providers and comments', async () => {
+  const path = join(home, '.omp', 'agent', 'models.yml')
+  await mkdir(join(home, '.omp', 'agent'), { recursive: true })
+  await writeFile(
+    path,
+    [
+      '# keep this comment',
+      'providers:',
+      '  existing:',
+      '    baseUrl: https://example.test/v1',
+      '    api: openai-completions',
+      '    models:',
+      '      - id: existing-model',
+      ''
+    ].join('\n')
+  )
+
+  await findTarget('omp').apply(ctx)
+  await findTarget('omp').apply(ctx)
+  const text = await readFile(path, 'utf8')
+  const saved = parse(text)
+
+  assert.match(text, /# keep this comment/)
+  assert.equal(saved.providers.existing.models[0].id, 'existing-model')
+  assert.equal(saved.providers.openkodo.baseUrl, 'https://api.openkodo.ai/v1')
+  assert.equal(saved.providers.openkodo.api, 'openai-completions')
+  assert.equal(saved.providers.openkodo.apiKey, 'ok_live_test_key')
+  assert.equal(saved.providers.openkodo.models.length, MODELS.length)
+  assert.deepEqual(saved.providers.openkodo.models[0], {
+    id: 'claude-sonnet-5-5',
+    name: 'Claude Sonnet 5.5',
+    contextWindow: 1000000,
+    maxTokens: 64000
+  })
+})
+
+test('omp honors profile and custom agent directories', () => {
+  const oldProfile = process.env.OMP_PROFILE
+  const oldAgentDir = process.env.PI_CODING_AGENT_DIR
+  try {
+    process.env.OMP_PROFILE = 'work'
+    assert.equal(ompConfigPath(), join(home, '.omp', 'profiles', 'work', 'agent', 'models.yml'))
+
+    delete process.env.OMP_PROFILE
+    process.env.PI_CODING_AGENT_DIR = join(home, 'custom-agent')
+    assert.equal(ompConfigPath(), join(home, 'custom-agent', 'models.yml'))
+  } finally {
+    if (oldProfile === undefined) delete process.env.OMP_PROFILE
+    else process.env.OMP_PROFILE = oldProfile
+    if (oldAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR
+    else process.env.PI_CODING_AGENT_DIR = oldAgentDir
+  }
 })
 
 test('OpenCode is branded in camel case', () => {

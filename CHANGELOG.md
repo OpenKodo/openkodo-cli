@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.14
+
+- `ok omp` connects OMP (oh-my-pi): reads every chat model the key can use,
+  merges an `openkodo` OpenAI-compatible provider into
+  `~/.omp/agent/models.yml`, and preserves other providers and comments.
+- OMP profile and custom-home environment variables are respected.
+
 ## 0.1.13
 
 - Initialize the shipped `web` and `headless` profiles before writing them, so

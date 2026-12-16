@@ -13,6 +13,7 @@ import {
   writeJSON
 } from './fsutil.mjs'
 import { applyDshConfig, dshSettingsPath } from './dsh.mjs'
+import { applyOmpConfig, ompConfigPath } from './omp.mjs'
 
 // Each harness reads a different file in a different shape. A target owns one
 // of them: how to find the tool, how to install it the official way, and which
@@ -326,6 +327,28 @@ export const TARGETS = [
     install: { command: 'npm', args: ['install', '-g', '@deepseek-ai/dsh'] },
     async apply({ baseURL, apiKey, model, models }) {
       return applyDshConfig({ baseURL, apiKey, model, models })
+    }
+  },
+  {
+    id: 'omp',
+    label: 'OMP',
+    hint: 'OpenAI-compatible provider in ~/.omp/agent/models.yml',
+    command: 'omp',
+    kind: 'chat',
+    configPath: ompConfigPath,
+    install: IS_WINDOWS
+      ? {
+          command: 'powershell',
+          args: ['-NoProfile', '-Command', 'irm https://omp.sh/install.ps1 | iex'],
+          display: 'irm https://omp.sh/install.ps1 | iex'
+        }
+      : {
+          command: 'bash',
+          args: ['-lc', 'curl -fsSL https://omp.sh/install | sh'],
+          display: 'curl -fsSL https://omp.sh/install | sh'
+        },
+    async apply({ baseURL, apiKey, models }) {
+      return applyOmpConfig({ baseURL, apiKey, models })
     }
   },
   {
