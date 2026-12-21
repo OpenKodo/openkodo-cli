@@ -96,6 +96,23 @@ function antigravitySettings() {
   return join(home(), '.gemini', 'antigravity-cli', 'settings.json')
 }
 
+const OPENCODE_WINDOWS_INSTALL = [
+  "$ErrorActionPreference='Stop'",
+  "$ProgressPreference='SilentlyContinue'",
+  "$arch=if($env:PROCESSOR_ARCHITECTURE -eq 'ARM64'){'arm64'}else{'x64'}",
+  "$dir=Join-Path $HOME '.opencode\\bin'",
+  'New-Item -ItemType Directory -Force $dir|Out-Null',
+  "$zip=Join-Path $env:TEMP ('opencode-'+[guid]::NewGuid()+'.zip')",
+  "$out=Join-Path $env:TEMP ('opencode-'+[guid]::NewGuid())",
+  "Invoke-WebRequest -UseBasicParsing ('https://opencode.ai/update/api/latest/cli/opencode/opencode-windows-'+$arch+'.zip') -OutFile $zip",
+  'Expand-Archive -Path $zip -DestinationPath $out -Force',
+  "Copy-Item (Join-Path $out 'opencode.exe') (Join-Path $dir 'opencode.exe') -Force",
+  "$user=[Environment]::GetEnvironmentVariable('Path','User')",
+  "$entries=@($user -split ';'|Where-Object {$_})",
+  "if($entries -notcontains $dir){[Environment]::SetEnvironmentVariable('Path',(($entries+$dir)-join ';'),'User')}",
+  'Remove-Item -Recurse -Force $out,$zip'
+].join('; ')
+
 export const TARGETS = [
   {
     id: 'claude',
@@ -107,7 +124,23 @@ export const TARGETS = [
     // here want Claude Code, and it needs no extra extension.
     recommended: true,
     configPath: claudeSettings,
-    install: { command: 'npm', args: ['install', '-g', '@anthropic-ai/claude-code'] },
+    install: IS_WINDOWS
+      ? {
+          command: 'powershell',
+          args: [
+            '-NoProfile',
+            '-ExecutionPolicy',
+            'Bypass',
+            '-Command',
+            'irm https://claude.ai/install.ps1 | iex'
+          ],
+          display: 'https://claude.ai/install.ps1'
+        }
+      : {
+          command: 'bash',
+          args: ['-lc', 'curl -fsSL https://claude.ai/install.sh | bash'],
+          display: 'curl -fsSL https://claude.ai/install.sh | bash'
+        },
     async apply({ baseURL, apiKey, model, models }) {
       const path = claudeSettings()
       const { value } = await readJSON(path, {})
@@ -145,7 +178,23 @@ export const TARGETS = [
     command: 'codex',
     kind: 'chat',
     configPath: codexConfig,
-    install: { command: 'npm', args: ['install', '-g', '@openai/codex'] },
+    install: IS_WINDOWS
+      ? {
+          command: 'powershell',
+          args: [
+            '-NoProfile',
+            '-ExecutionPolicy',
+            'Bypass',
+            '-Command',
+            'irm https://chatgpt.com/codex/install.ps1 | iex'
+          ],
+          display: 'https://chatgpt.com/codex/install.ps1'
+        }
+      : {
+          command: 'bash',
+          args: ['-lc', 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'],
+          display: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'
+        },
     async apply({ baseURL, apiKey, model, models }) {
       const path = codexConfig()
       let text = (await readText(path)) ?? ''
@@ -184,7 +233,17 @@ export const TARGETS = [
     command: 'opencode',
     kind: 'chat',
     configPath: opencodeConfig,
-    install: { command: 'npm', args: ['install', '-g', 'opencode-ai'] },
+    install: IS_WINDOWS
+      ? {
+          command: 'powershell',
+          args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', OPENCODE_WINDOWS_INSTALL],
+          display: 'OpenCode standalone installer'
+        }
+      : {
+          command: 'bash',
+          args: ['-lc', 'curl -fsSL https://opencode.ai/v2/install | bash'],
+          display: 'curl -fsSL https://opencode.ai/v2/install | bash'
+        },
     async apply({ baseURL, apiKey, model, models }) {
       const path = opencodeConfig()
       const { value } = await readJSON(path, {})

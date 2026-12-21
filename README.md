@@ -5,9 +5,7 @@ one command, then check plan usage, model prices and account state from a
 terminal. No browser, no build step.
 
 ```bash
-npx openkodo-cli usage
-# or
-npm i -g openkodo-cli
+curl -fsSL https://github.com/OpenKodo/openkodo-cli/releases/latest/download/install.sh | sh
 ok usage
 ```
 
@@ -23,15 +21,35 @@ credits $172.40 remaining   ·   1,204 / 9,000 requests (5h)   ·   3,882 reques
 
 ## Install
 
+macOS and Linux:
+
 ```bash
-npm install -g openkodo-cli   # provides the `ok` command
+curl -fsSL https://github.com/OpenKodo/openkodo-cli/releases/latest/download/install.sh | sh
 ```
 
-Requires Node 18 or newer. Windows is supported: the CLI runs npm and
-`code` shims through the shell, restarts apps with `cmd`, and stores its key
-under `%APPDATA%\openkodo`; the Grok and Antigravity installers are
-POSIX-only, so on Windows the command prints the vendor download link instead. The package ships the source, so `npm audit` and
-`npx` show exactly what runs; there is no postinstall download.
+Windows PowerShell:
+
+```powershell
+irm https://github.com/OpenKodo/openkodo-cli/releases/latest/download/install.ps1 | iex
+```
+
+The installer detects the operating system and CPU, downloads the matching
+release, verifies its SHA-256 checksum and installs `ok` with its own bundled
+runtime. The customer machine does **not** need Node, npm, npx or Bun.
+
+Node 18+ remains supported for npm users:
+
+```bash
+npx openkodo-cli usage
+# or
+npm install -g openkodo-cli
+```
+
+Windows is supported natively: PowerShell installs the standalone CLI and the
+vendor installers for Claude Code, Codex and OpenCode; the CLI restarts apps
+with `cmd` and stores its key under `%APPDATA%\openkodo`. Grok and Antigravity
+do not publish native Windows installers, so those commands print the vendor
+download page instead.
 
 ## Connect a tool
 
@@ -53,7 +71,8 @@ Each target does the same three things:
 
 1. Reads your saved API key and fetches **every chat model that key can use**
    from `GET /v1/models` (nothing is hardcoded).
-2. Installs the tool with its vendor's own installer if it is missing.
+2. Installs the tool with its vendor's own installer if it is missing. Claude
+   Code, Codex and OpenCode no longer depend on npm.
 3. Writes all of those models in that tool's own format, merging into the
    existing file so other providers, models and hooks survive.
 
@@ -126,7 +145,7 @@ to. `ok auth logout` removes the saved file.
 | `ok logout` | Remove the saved key (`ok auth logout` also works) |
 | `ok auth login/status/logout` | Manage the key on this machine |
 | `ok <tool>` / `ok connect <tool>` | Point a coding tool at OpenKodo |
-| `ok upgrade` | Install the latest release (`--check` only reports) |
+| `ok upgrade` | Update a standalone install in place (`--check` only reports) |
 
 ### Rolling windows
 

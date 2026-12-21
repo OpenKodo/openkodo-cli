@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.15
+
+- Adds self-contained release packages for macOS, Linux and Windows on x64 and
+  ARM64. The POSIX installer is a `curl ... | sh` command and Windows uses
+  PowerShell; both verify SHA-256 before installing, need no existing Node,
+  npm, npx or Bun, and place a stable `ok` launcher on the user path.
+- `ok upgrade` updates standalone installs by activating the new versioned
+  runtime directory, so a running command never replaces its own executable.
+- Claude Code, Codex and OpenCode now use their vendors' standalone installers
+  instead of `npm install -g`, including native Windows installers.
+- Keeps npm/npx installation available for developers who already use Node.
+
 ## 0.1.14
 
 - `ok omp` connects OMP (oh-my-pi): reads every chat model the key can use,

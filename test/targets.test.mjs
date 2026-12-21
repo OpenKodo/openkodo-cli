@@ -285,3 +285,11 @@ test('dsh merges every profile patch without dropping other providers', async ()
   assert.equal(again.filter((row) => row.id === 'llm-pi-ai').length, 1)
   delete process.env.DSH_HOME
 })
+
+test('the major harnesses install without requiring npm', () => {
+  for (const id of ['claude', 'codex', 'opencode']) {
+    const install = findTarget(id).install
+    assert.equal(install.command, 'bash', id)
+    assert.doesNotMatch(install.args.join(' '), /\bnpm\b|\bnpx\b/, id)
+  }
+})

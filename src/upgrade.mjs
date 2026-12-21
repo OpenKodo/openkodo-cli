@@ -1,10 +1,24 @@
-import { runTool } from './exec.mjs'
+import { writeFile, unlink } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { IS_WINDOWS, PLATFORM, runTool } from './exec.mjs'
 import { dim, green, red } from './format.mjs'
 
 // Updating the CLI should not require remembering the package name, the
 // registry, or whether it was installed globally or run through npx.
 
 export const PACKAGE = 'openkodo-cli'
+const RELEASES = 'https://github.com/OpenKodo/openkodo-cli/releases/latest/download'
+
+export function isSelfContained(env = process.env) {
+  return env.OPENKODO_SELF_CONTAINED === '1'
+}
+
+export function selfContainedInstaller(platform = PLATFORM) {
+  return platform === 'win32'
+    ? { url: `${RELEASES}/install.ps1`, extension: 'ps1' }
+    : { url: `${RELEASES}/install.sh`, extension: 'sh' }
+}
 
 // Compares dotted numeric versions. Pre-release tags are compared as text so a
 // local build never looks newer than the release it precedes.
@@ -70,11 +84,56 @@ export async function upgradeCommand(args, { write, warn, current, parseArgs, dr
     return 0
   }
 
+  if (isSelfContained()) {
+    const installer = selfContainedInstaller()
+    if (isDry) {
+      write(`\n${dim(`would install ${PACKAGE}@${latest} with the standalone launcher`)}\n`)
+      return 0
+    }
+
+    write(`\n${dim(`updating the standalone launcher to ${latest}`)}\n`)
+    let script
+    try {
+      const response = await fetch(installer.url, { signal: AbortSignal.timeout(30_000) })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      script = join(tmpdir(), `openkodo-upgrade-${process.pid}.${installer.extension}`)
+      await writeFile(script, Buffer.from(await response.arrayBuffer()))
+    } catch (err) {
+      warn(`ok: could not download the installer: ${err.message}\n`)
+      return 3
+    }
+
+    const result = IS_WINDOWS
+      ? runTool(
+          'powershell',
+          ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Version', latest],
+          { stdio: 'inherit' }
+        )
+      : runTool('sh', [script], {
+          stdio: 'inherit',
+          env: { ...process.env, OPENKODO_VERSION: latest }
+        })
+    await unlink(script).catch(() => {})
+    if (result.error) {
+      warn(`ok: could not start the installer: ${result.error.message}\n`)
+      return 1
+    }
+    if (result.status !== 0) {
+      warn(`ok: installer exited ${result.status}; the current version was left in place.\n`)
+      return 1
+    }
+    write(`\n${green('upgraded')} — ${current} → ${latest}\n`)
+    write(`${dim('the next ok command uses the new version')}\n`)
+    return 0
+  }
+
   // npx runs a throwaway copy; a global install would not replace what the
   // user is executing right now, so say what actually helps.
   if (runningUnderNpx()) {
     write(`\n${dim('running under npx; use `npx ' + PACKAGE + '@latest` for this run')}\n`)
-    write(`or install it: npm install -g ${PACKAGE}\n`)
+    write(
+      `or install the standalone CLI: curl -fsSL ${RELEASES}/install.sh | sh\n`
+    )
     return 0
   }
 

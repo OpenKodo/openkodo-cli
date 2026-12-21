@@ -32,10 +32,11 @@ test('on Windows the POSIX-only installers are not offered', async () => {
   assert.match(findTarget('antigravity').installHint, /antigravity\.google/)
 })
 
-test('on Windows the npm-backed installers stay available', async () => {
+test('on Windows the major harnesses use their vendor installers', async () => {
   const { findTarget } = await windowsTargets()
   for (const id of ['claude', 'codex', 'opencode']) {
-    assert.equal(findTarget(id).install.command, 'npm', id)
+    assert.equal(findTarget(id).install.command, 'powershell', id)
+    assert.match(findTarget(id).install.display, /install|OpenCode/i, id)
   }
   assert.equal(findTarget('vscode').install.command, 'code')
 })
