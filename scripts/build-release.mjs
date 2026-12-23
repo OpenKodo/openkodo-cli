@@ -114,9 +114,14 @@ async function stageTarget(target) {
     await copyFile(join(ROOT, entry), join(payload, 'app', entry))
   }
   await mkdir(join(payload, 'app', 'node_modules'), { recursive: true })
-  await cp(join(ROOT, 'node_modules', 'yaml'), join(payload, 'app', 'node_modules', 'yaml'), {
-    recursive: true
-  })
+  const deps = Object.keys(
+    JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8')).dependencies ?? {}
+  )
+  for (const dep of deps) {
+    await cp(join(ROOT, 'node_modules', dep), join(payload, 'app', 'node_modules', dep), {
+      recursive: true
+    })
+  }
   await writeFile(join(payload, 'VERSION'), `${VERSION}\n`)
   return { stage, payload }
 }

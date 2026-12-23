@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `ok opencode` edits an existing `~/.config/opencode/opencode.jsonc` in place
+  and keeps its comments, instead of writing an `opencode.json` beside it that
+  OpenCode overrides on conflicting keys.
+
 ## 0.1.15
 
 - Adds self-contained release packages for macOS, Linux and Windows on x64 and
