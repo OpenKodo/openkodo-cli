@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { parse } from 'yaml'
+import { parse as parseJsonc } from 'jsonc-parser'
 import { findTarget } from '../src/targets.mjs'
 import { ompConfigPath } from '../src/omp.mjs'
 
@@ -90,6 +91,42 @@ test('opencode adds a provider without dropping mcp entries', async () => {
   assert.equal(saved.provider.openkodo.options.baseURL, 'https://api.openkodo.ai/v1')
   assert.equal(saved.provider.openkodo.options.apiKey, 'ok_live_test_key')
   for (const m of MODELS) assert.ok(saved.provider.openkodo.models[m.code], m.code)
+})
+
+test('opencode edits an existing jsonc in place and keeps its comments', async () => {
+  const dir = join(home, '.config', 'opencode')
+  const path = join(dir, 'opencode.jsonc')
+  await rm(join(dir, 'opencode.json'), { force: true })
+  await mkdir(dir, { recursive: true })
+  await writeFile(
+    path,
+    ['{', '  // keep this comment', '  "mcp": { "x": {} },', '}', ''].join('\n')
+  )
+
+  await findTarget('opencode').apply({ ...ctx, model: 'deepseek-v4.1-flash-1017' })
+  const text = await readFile(path, 'utf8')
+
+  assert.match(text, /\/\/ keep this comment/)
+  const saved = parseJsonc(text)
+  assert.deepEqual(saved.mcp, { x: {} })
+  assert.equal(saved.$schema, 'https://opencode.ai/config.json')
+  assert.equal(saved.provider.openkodo.options.apiKey, 'ok_live_test_key')
+  assert.equal(saved.model, 'openkodo/deepseek-v4.1-flash-1017')
+  for (const m of MODELS) assert.ok(saved.provider.openkodo.models[m.code], m.code)
+  await assert.rejects(readFile(join(dir, 'opencode.json'), 'utf8'), { code: 'ENOENT' })
+})
+
+test('opencode edits the jsonc when both files exist', async () => {
+  const dir = join(home, '.config', 'opencode')
+  const jsoncPath = join(dir, 'opencode.jsonc')
+  const jsonPath = join(dir, 'opencode.json')
+  await writeFile(jsonPath, JSON.stringify({ mcp: { y: {} } }))
+
+  await findTarget('opencode').apply(ctx)
+  const jsoncSaved = parseJsonc(await readFile(jsoncPath, 'utf8'))
+
+  assert.equal(jsoncSaved.provider.openkodo.options.apiKey, 'ok_live_test_key')
+  assert.deepEqual(JSON.parse(await readFile(jsonPath, 'utf8')), { mcp: { y: {} } })
 })
 
 test('continue config puts OpenKodo first and does not duplicate it', async () => {

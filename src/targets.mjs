@@ -13,6 +13,7 @@ import {
   writeJSON
 } from './fsutil.mjs'
 import { applyDshConfig, dshSettingsPath } from './dsh.mjs'
+import { applyOpencodeConfig, opencodeConfigPath } from './opencode.mjs'
 import { applyOmpConfig, ompConfigPath } from './omp.mjs'
 
 // Each harness reads a different file in a different shape. A target owns one
@@ -77,11 +78,6 @@ function claudeSettings() {
 
 function codexConfig() {
   return join(home(), '.codex', 'config.toml')
-}
-
-function opencodeConfig() {
-  const base = process.env.XDG_CONFIG_HOME || join(home(), '.config')
-  return join(base, 'opencode', 'opencode.json')
 }
 
 function continueConfig() {
@@ -229,10 +225,10 @@ export const TARGETS = [
   {
     id: 'opencode',
     label: 'OpenCode',
-    hint: 'OpenAI-compatible provider in opencode.json',
+    hint: 'OpenAI-compatible provider in opencode.json(c)',
     command: 'opencode',
     kind: 'chat',
-    configPath: opencodeConfig,
+    configPath: opencodeConfigPath,
     install: IS_WINDOWS
       ? {
           command: 'powershell',
@@ -244,29 +240,7 @@ export const TARGETS = [
           args: ['-lc', 'curl -fsSL https://opencode.ai/v2/install | bash'],
           display: 'curl -fsSL https://opencode.ai/v2/install | bash'
         },
-    async apply({ baseURL, apiKey, model, models }) {
-      const path = opencodeConfig()
-      const { value } = await readJSON(path, {})
-      const provider = { ...(value.provider ?? {}) }
-      const modelMap = { ...(provider[OPENKODO_PROVIDER]?.models ?? {}) }
-      const written = models.length > 0 ? models : [{ code: model, name: model }]
-      for (const m of written) {
-        if (m.code) modelMap[m.code] = { name: m.name ?? m.code }
-      }
-      provider[OPENKODO_PROVIDER] = {
-        npm: '@ai-sdk/openai-compatible',
-        name: 'OpenKodo',
-        options: { baseURL: `${baseURL}/v1`, apiKey },
-        models: modelMap
-      }
-      value.provider = provider
-      // Without this opencode starts on whichever model it likes; pin the
-      // chosen one while leaving every other model in the picker.
-      if (model) value.model = `${OPENKODO_PROVIDER}/${model}`
-      if (!value.$schema) value.$schema = 'https://opencode.ai/config.json'
-      await writeJSON(path, value)
-      return { path, notes: [`${Object.keys(modelMap).length} models in the opencode picker`] }
-    }
+    apply: applyOpencodeConfig
   },
   {
     id: 'vscode',

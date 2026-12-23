@@ -91,7 +91,7 @@ output.
 |---|---|---|
 | `claude` | `~/.claude/settings.json` (`env`) | Anthropic |
 | `codex` | `~/.codex/config.toml` (`[model_providers.openkodo]`) | Responses |
-| `opencode` | `~/.config/opencode/opencode.json` (`provider.openkodo`) | OpenAI-compatible |
+| `opencode` | `~/.config/opencode/opencode.jsonc` or `opencode.json` (`provider.openkodo`) | OpenAI-compatible |
 | `vscode` | `~/.continue/config.json` (`models[]`) | OpenAI-compatible |
 | `grok` | `~/.grok/config.toml` (`[model.openkodo-*]`) | Responses |
 | `dsh` | `$DSH_HOME` (`~/.dsh`) profile patch (`llm-pi-ai.providers.openkodo`) | OpenAI-compatible |
