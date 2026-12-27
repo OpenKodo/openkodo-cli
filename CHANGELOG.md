@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.16
+
+- `ok opencode` now writes the OpenCode 2.x `providers` table with each model's
+  reasoning efforts from the OpenKodo catalogue, so DeepSeek models expose the
+  `max` variant alongside `low`, `medium` and `high`.
+- Migrates the legacy `provider.openkodo` entry to `providers.openkodo` on the
+  next setup run while keeping other providers and settings intact.
+
 ## 0.1.15
 
 - Adds self-contained release packages for macOS, Linux and Windows on x64 and

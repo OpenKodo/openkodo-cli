@@ -247,19 +247,33 @@ export const TARGETS = [
     async apply({ baseURL, apiKey, model, models }) {
       const path = opencodeConfig()
       const { value } = await readJSON(path, {})
-      const provider = { ...(value.provider ?? {}) }
-      const modelMap = { ...(provider[OPENKODO_PROVIDER]?.models ?? {}) }
+      const providers = { ...(value.providers ?? {}) }
+      const modelMap = { ...(providers[OPENKODO_PROVIDER]?.models ?? {}) }
       const written = models.length > 0 ? models : [{ code: model, name: model }]
       for (const m of written) {
-        if (m.code) modelMap[m.code] = { name: m.name ?? m.code }
+        if (!m.code) continue
+        const entry = { name: m.name ?? m.code }
+        const efforts = Array.isArray(m.reasoning) ? m.reasoning.filter(Boolean) : []
+        if (efforts.length > 0) {
+          entry.capabilities = { reasoning: { supported: true, effort: efforts } }
+        }
+        modelMap[m.code] = entry
       }
-      provider[OPENKODO_PROVIDER] = {
-        npm: '@ai-sdk/openai-compatible',
+      providers[OPENKODO_PROVIDER] = {
+        package: 'aisdk:@ai-sdk/openai-compatible',
         name: 'OpenKodo',
-        options: { baseURL: `${baseURL}/v1`, apiKey },
+        settings: { baseURL: `${baseURL}/v1`, apiKey },
         models: modelMap
       }
-      value.provider = provider
+      value.providers = providers
+      // Migrate the v1 provider table; OpenCode 2.x reads `providers` and
+      // drops model capabilities from the legacy `provider` shape.
+      if (value.provider && value.provider[OPENKODO_PROVIDER]) {
+        const legacy = { ...value.provider }
+        delete legacy[OPENKODO_PROVIDER]
+        if (Object.keys(legacy).length > 0) value.provider = legacy
+        else delete value.provider
+      }
       // Without this opencode starts on whichever model it likes; pin the
       // chosen one while leaving every other model in the picker.
       if (model) value.model = `${OPENKODO_PROVIDER}/${model}`

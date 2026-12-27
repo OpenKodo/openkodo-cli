@@ -86,10 +86,47 @@ test('opencode adds a provider without dropping mcp entries', async () => {
 
   assert.deepEqual(saved.mcp, { x: {} })
   assert.equal(saved.$schema, 'https://opencode.ai/config.json')
-  assert.equal(saved.provider.openkodo.npm, '@ai-sdk/openai-compatible')
-  assert.equal(saved.provider.openkodo.options.baseURL, 'https://api.openkodo.ai/v1')
-  assert.equal(saved.provider.openkodo.options.apiKey, 'ok_live_test_key')
-  for (const m of MODELS) assert.ok(saved.provider.openkodo.models[m.code], m.code)
+  assert.equal(saved.providers.openkodo.package, 'aisdk:@ai-sdk/openai-compatible')
+  assert.equal(saved.providers.openkodo.settings.baseURL, 'https://api.openkodo.ai/v1')
+  assert.equal(saved.providers.openkodo.settings.apiKey, 'ok_live_test_key')
+  assert.equal(saved.provider, undefined)
+  for (const m of MODELS) assert.ok(saved.providers.openkodo.models[m.code], m.code)
+})
+
+test('opencode writes every reasoning effort from the catalogue', async () => {
+  const path = join(home, '.config', 'opencode', 'opencode.json')
+  await mkdir(join(home, '.config', 'opencode'), { recursive: true })
+  await writeFile(path, JSON.stringify({}))
+
+  const models = [
+    { code: 'deepseek-v4.1-flash-1214', name: 'DeepSeek V4.1 Flash 1214', reasoning: ['none', 'low', 'high', 'max'] },
+    { code: 'glm-5.3', name: 'GLM 5.3', reasoning: [] }
+  ]
+  await findTarget('opencode').apply({ ...ctx, model: 'deepseek-v4.1-flash-1214', models })
+  const saved = JSON.parse(await readFile(path, 'utf8'))
+  const deepseek = saved.providers.openkodo.models['deepseek-v4.1-flash-1214']
+  assert.deepEqual(deepseek.capabilities.reasoning, {
+    supported: true,
+    effort: ['none', 'low', 'high', 'max']
+  })
+  assert.equal(saved.providers.openkodo.models['glm-5.3'].capabilities, undefined)
+})
+
+test('opencode migrates the legacy provider table to providers', async () => {
+  const path = join(home, '.config', 'opencode', 'opencode.json')
+  await mkdir(join(home, '.config', 'opencode'), { recursive: true })
+  await writeFile(path, JSON.stringify({
+    provider: {
+      openkodo: { npm: '@ai-sdk/openai-compatible', options: { baseURL: 'old' }, models: {} },
+      other: { npm: 'keep' }
+    }
+  }))
+
+  await findTarget('opencode').apply(ctx)
+  const saved = JSON.parse(await readFile(path, 'utf8'))
+  assert.equal(saved.providers.openkodo.name, 'OpenKodo')
+  assert.equal(saved.provider.other.npm, 'keep')
+  assert.equal(saved.provider.openkodo, undefined)
 })
 
 test('continue config puts OpenKodo first and does not duplicate it', async () => {
